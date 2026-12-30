@@ -71,6 +71,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--green-l);border-
 .fld select{max-width:146px}
 .fld input,.fld select{font-size:13px;padding:4px 7px;height:29px}
 .fld input[type=color]{padding:1px 2px;width:42px}
+.vcol{align-items:flex-end}.vcol .fld{flex:1;min-width:0}.vcol input[type=color]{flex:none;width:42px;height:34px;padding:2px;border:1px solid var(--line);border-radius:8px;background:#fff}
 .fld input.n{width:78px}
 .chk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text);white-space:nowrap;cursor:pointer}
 .pill{border-radius:9px;padding:5px 10px;font-size:12.5px;height:29px;white-space:nowrap}
@@ -410,6 +411,11 @@ body.sideOpen .content{margin-left:224px}
     <li><b>Texte und Zahlen verschieben:</b> Höhen, Maßzahlen, Raumnamen und Bauteiltexte einfach mit der Maus ziehen, Doppelklick setzt sie zurück. Auf dem Druckblatt erst die Zeichnung anklicken, dann den Text ziehen – das gilt nur für dieses Blatt.</li>
     <li><b>Hinweise auf dem Druckblatt:</b> „Text“, „Hinweis“ oder „Schichten“ in der oberen Leiste. Auf einer Zeichnung gesetzt wandern sie mit ihr mit.</li>
     <li><b>Fundamentplan:</b> Außenmaße werden automatisch gezeichnet (Häkchen „Außenmaße“ beim Auswahlwerkzeug).</li>
+    <li><b>Dach auf Mauerwerk:</b> Beim Dach wird der Ringbalken selbst angelegt, unter einzelnen Pfetten- und Balkenenden ein Betonpolster. Rechts beim Dach: „ringsum“ oder „nur wo Holz aufliegt“. „Standardausführung übernehmen“ bringt ein vorhandenes Dach auf den Stand der Regeldetails.</li>
+    <li><b>Ansichten:</b> Zeigen nur die Gebäudehülle. Oben „Graustufen“, „Farbig“ oder „nur Linien“ wählen, rechts Farben und Texturen einstellen (Dachziegel, Klinkersorten, Putz …). Einzelne Wand, Fenster, Tür oder Dach anklicken für eine eigene Farbe. „Fläche“ legt einen Bereich auf der Wand an.</li>
+    <li><b>Regeldetails:</b> Im Bereich „Details“ links ein fertiges Detail wählen (Sockel, Traufe, Attika, Balkon). Rechts die Schichtdicken eintippen, Beschriftung als Text, Nummern oder ganz aus.</li>
+    <li><b>Anschlüsse im Schnitt:</b> Fugen, Drahtanker, Dübel, Z-Sperre und Abdichtungen kommen aus dem Wandaufbau. Bei der Wand unter „Anschlüsse im Schnitt“ einzeln schalten, Feinheiten erscheinen ab 1:25.</li>
+    <li><b>Bündige Fundamente:</b> Wand anklicken → „Anschlüsse im Schnitt“ → „Bündige Fundamente unter die Außenwände“. Die Bodenplatte liegt darauf auf.</li>
     <li><b>Gelände:</b> Im Schnitt das Pflaster anklicken: Höhe, Pflaster, Sandbett und Schotter einstellen oder ziehen.</li>
     <li><b>Dachschichten:</b> Rechts beim Dach steht für jede Schicht, wie weit sie zum Rand läuft. Im Schnitt: Dach anklicken und die orangen Punkte ziehen. Der Dachüberstand kann unten der Neigung folgen oder waagerecht sein.</li>
     <li><b>Treppe verziehen:</b> Anzahl der Steigungen und „verzogen ab Stufe … bis Stufe …“ einstellen. Leer = automatisch.</li>
@@ -472,9 +478,11 @@ const WTYPES=[
   {id:'mw',n:'Mauerwerk (einschalig)',L:[['mw',24]]},
   {id:'sb',n:'Stahlbeton',L:[['sb',20]]},
   {id:'be',n:'Beton (unbewehrt)',L:[['be',24]]},
-  {id:'wdvs',n:'Mauerwerk + WDVS',L:[['mw',17.5],['dh',14]]},
+  {id:'wdvs',n:'Mauerwerk + WDVS',L:[['mw',17.5],['dw',14]]},
   {id:'kd',n:'Zweischalig, Kerndämmung',L:[['mw',17.5],['dw',14],['mw',11.5]]},
   {id:'ls',n:'Zweischalig, Dämmung + Luftschicht',L:[['mw',17.5],['dw',10],['lu',4],['mw',11.5]]},
+  {id:'wdvsp',n:'Mauerwerk + WDVS, beidseitig verputzt',L:[['pu',1.5],['mw',17.5],['dw',16],['pu',1.5]]},
+  {id:'kdf',n:'Zweischalig: Kerndämmung, Fingerspalt, Innenputz',L:[['pu',1.5],['mw',17.5],['dw',14],['lu',1],['mw',11.5]]},
   {id:'tb',n:'Trockenbauwand',L:[['gk',1.25],['dw',7.5],['gk',1.25]]},
   {id:'custom',n:'Eigener Aufbau …',L:null}
 ];
@@ -643,6 +651,8 @@ function setLwVars(){ const e=document.documentElement.style; e.setProperty('--l
 function L2(a,b,mm,col='#000',extra=''){return `<line x1="${r2(a.x)}" y1="${r2(a.y)}" x2="${r2(b.x)}" y2="${r2(b.y)}" stroke="${col}" stroke-width="${r2(mm*SS*100)/100}" stroke-linecap="round" ${extra}/>`}
 function polyD(ps,close=true){return ps.length?'M'+ps.map(pt).join('L')+(close?'Z':''):''}
 const PATSS={};
+/* Erdreich: Gruppen aus je vier kurzen Strichen */
+const ERDW=15, ERDH=11, ERDP=[[1,3.2],[2,3.2],[3,3.2],[4,3.2],[8.4,8.7],[9.4,8.7],[10.4,8.7],[11.4,8.7]];
 function patDefs(pre){
   PATSS[pre]=SS; const s=SS, lw=0.13*s, sp=1.5*s, dp=2.4*s, dd=`${1.6*s},${0.8*s}`;
   return `
@@ -651,7 +661,8 @@ function patDefs(pre){
   <pattern id="${pre}be" patternUnits="userSpaceOnUse" width="${sp}" height="${dp}" patternTransform="rotate(45)"><line x1="${sp/2}" y1="0" x2="${sp/2}" y2="${dp}" stroke="#000" stroke-width="${lw}" stroke-dasharray="${dd}"/></pattern>
   <pattern id="${pre}ho" patternUnits="userSpaceOnUse" width="${sp*.9}" height="${sp*.9}" patternTransform="rotate(45)"><line x1="${sp*.45}" y1="0" x2="${sp*.45}" y2="${sp*.9}" stroke="#000" stroke-width="${lw}"/><line x1="0" y1="${sp*.45}" x2="${sp*.9}" y2="${sp*.45}" stroke="#000" stroke-width="${lw}"/></pattern>
   <pattern id="${pre}zi" patternUnits="userSpaceOnUse" width="${sp}" height="${sp}"><rect width="${sp}" height="${sp}" fill="#9a9a9a"/></pattern>
-  <pattern id="${pre}erd" patternUnits="userSpaceOnUse" width="${sp*2.4}" height="${sp*2.4}" patternTransform="rotate(45)"><line x1="${sp*.6}" y1="0" x2="${sp*.6}" y2="${sp*2.4}" stroke="#000" stroke-width="${lw}"/><line x1="${sp*1.4}" y1="0" x2="${sp*1.4}" y2="${sp*2.4}" stroke="#000" stroke-width="${lw}"/><circle cx="${sp*2}" cy="${sp*.6}" r="${.12*s}"/><circle cx="${sp*2}" cy="${sp*1.8}" r="${.12*s}"/></pattern>
+  <pattern id="${pre}vb" patternUnits="userSpaceOnUse" width="${sp*4}" height="${sp*4}" patternTransform="rotate(-45)"><path d="${[0,1,2,3,4].map(i=>`M${r2(sp*(.4+.8*i))},0V${r2(sp*4)}`).join('')}" stroke="#000" stroke-width="${lw}"/></pattern>
+  <pattern id="${pre}erd" patternUnits="userSpaceOnUse" width="${ERDW*s}" height="${ERDH*s}"><path d="${ERDP.map(([x,y])=>`M${r2(x*s)},${r2(y*s)}l${r2(1.7*s)},${r2(-1.9*s)}`).join('')}" fill="none" stroke="#000" stroke-width="${lw*1.2}"/></pattern>
   <pattern id="${pre}ze" patternUnits="userSpaceOnUse" width="${.9*s}" height="${.9*s}"><circle cx="${.2*s}" cy="${.25*s}" r="${.07*s}"/><circle cx="${.65*s}" cy="${.7*s}" r="${.07*s}"/></pattern>
   <pattern id="${pre}pu" patternUnits="userSpaceOnUse" width="${.7*s}" height="${.7*s}"><circle cx="${.35*s}" cy="${.35*s}" r="${.09*s}"/></pattern>`;
 }
@@ -671,7 +682,7 @@ function hatchLines(b,ang,sp,off,dash){ // Linien mit Richtung ang (Grad, Bildsc
 function hatchDots(b,gx,gy,pts){ let out=''; const r=v=>Math.round(v*100)/100; for(let x=Math.floor(b.x0/gx)*gx;x<=b.x1;x+=gx) for(let y=Math.floor(b.y0/gy)*gy;y<=b.y1;y+=gy) for(const [px,py] of pts) out+=`M${r(x+px)},${r(y+py)}h0.001`; return out; }
 let VCLIP=0;
 function vectorHatch(svg){
-  return svg.replace(/<(path|rect)\s([^>]*?)fill="url\(#([A-Za-z0-9_]*?)(mw|sb|be|ho|zi|erd|ze|pu)\)"([^>]*?)\/>/g,(m,tag,a1,pre,key,a2)=>{
+  return svg.replace(/<(path|rect)\s([^>]*?)fill="url\(#([A-Za-z0-9_]*?)(mw|vb|sb|be|ho|zi|erd|ze|pu)\)"([^>]*?)\/>/g,(m,tag,a1,pre,key,a2)=>{
     const s=PATSS[pre]; if(!s) return m; const at=a1+' '+a2; let d;
     if(tag==='rect'){ const g=k=>{const q=at.match(new RegExp('(?:^|\\s)'+k+'="([-\\d.e]+)"')); return q?parseFloat(q[1]):0}; const x=g('x'),y=g('y'),w=g('width'),h=g('height'); d=`M${x},${y}H${x+w}V${y+h}H${x}Z`; }
     else { const q=at.match(/\sd="([^"]*)"|^d="([^"]*)"/); d=q?(q[1]||q[2]):''; }
@@ -681,10 +692,11 @@ function vectorHatch(svg){
     const da=`stroke-dasharray="${1.6*s},${0.8*s}"`; let body='';
     // Muster sind um 45° gedreht: Linienrichtung (-1,1)/√2 → Winkel 135°
     if(key==='mw') body=L(hatchLines(b,135,sp,sp/2));
+    else if(key==='vb') body=L(hatchLines(b,45,sp*0.8,sp*0.4));
     else if(key==='sb') body=L(hatchLines(b,135,2*sp,sp/2))+L(hatchLines(b,135,2*sp,1.5*sp,dp),da);
     else if(key==='be') body=L(hatchLines(b,135,sp,sp/2,dp),da);
     else if(key==='ho') body=L(hatchLines(b,135,.9*sp,.45*sp)+hatchLines(b,45,.9*sp,.45*sp));
-    else if(key==='erd') body=L(hatchLines(b,135,2.4*sp,.6*sp)+hatchLines(b,135,2.4*sp,1.4*sp));
+    else if(key==='erd') { let q=''; const W=ERDW*s, H=ERDH*s; for(let x=Math.floor(b.x0/W)*W;x<=b.x1;x+=W) for(let y=Math.floor(b.y0/H)*H;y<=b.y1;y+=H) for(const [x0,y0] of ERDP) q+=`M${r2(x+x0*s)},${r2(y+y0*s)}l${r2(1.7*s)},${r2(-1.9*s)}`; body=L(q); }
     else if(key==='ze') body=`<path d="${hatchDots(b,.9*s,.9*s,[[.2*s,.25*s],[.65*s,.7*s]])}" stroke="#000" stroke-width="${.14*s}" stroke-linecap="round"/>`;
     else if(key==='pu') body=`<path d="${hatchDots(b,.7*s,.7*s,[[.35*s,.35*s]])}" stroke="#000" stroke-width="${.18*s}" stroke-linecap="round"/>`;
     return `<clipPath id="${id}"><path d="${d}" ${/fill-rule="evenodd"/.test(at)?'clip-rule="evenodd"':''}/></clipPath><g clip-path="url(#${id})" ${rest}>${body}</g>`; });
@@ -705,7 +717,9 @@ let CLIPN=0;
 /* Dämmstoff-Symbol (Schlaufen): Kreise r = Dicke/4 abwechselnd an beiden Rändern, verbunden durch sich kreuzende Tangenten */
 function insulPath(w,fr,s0,s1,oa,ob,kind){
   const t=Math.abs(ob-oa); if(t<0.3||s1-s0<0.5) return '';
-  if(kind==='dh'){ const lo=Math.min(oa,ob), hi=Math.max(oa,ob), st=t*0.6; let d='', i=0; for(let c=s0-st;c<=s1+st;c+=st,i++){ const q=P(w,fr,c,i%2?hi:lo); d+=(i?'L':'M')+r2(q.x)+','+r2(q.y); } return d; }
+  if(kind==='pe'||kind==='dh'){ const lo=Math.min(oa,ob), hi=Math.max(oa,ob); let d=''; const pt=(c,v)=>{ const q=P(w,fr,c,v); return r2(q.x)+','+r2(q.y); };
+    if(kind==='pe'){ const st=Math.max(0.65*SS,Math.min(t*0.085,1.4*SS)); let i=0; for(let c=s0;c<=s1+st;c+=st,i++) d+=(i?'L':'M')+pt(c,i%2?hi:lo); return d; } // Perimeter: enges Zickzack
+    const g=1.9*SS; for(let c=Math.floor((s0-t)/g)*g;c<=s1;c+=g) d+=`M${pt(c,lo)}L${pt(c+t,hi)}M${pt(c+t,lo)}L${pt(c,hi)}`; return d; } // hart: Rauten
   const lo=Math.min(oa,ob), hi=Math.max(oa,ob), r=t/4, h=r;
   const W=(ss,oo)=>P(w,fr,ss,oo);
   const C=[]; for(let i=0, c=s0-2*r; c<s1+3*r; i++, c+=h) C.push({c, o:(i%2? hi-r : lo+r), face:(i%2? hi : lo)});
@@ -1016,7 +1030,7 @@ function render(){
   renderChecks();
   renderHV();
 }
-function commit(){render(); renderProps(); { const g=$('#gelZ'); if(g&&document.activeElement!==g) g.value=toU(num((S.gel||{z:-15}).z)); } markDirty(); save2local()}
+function commit(){syncRings(); render(); renderProps(); { const g=$('#gelZ'); if(g&&document.activeElement!==g) g.value=toU(num((S.gel||{z:-15}).z)); } markDirty(); save2local()}
 
 /* Fangpunkte */
 function buildSnaps(f,uf){
@@ -1236,7 +1250,7 @@ async function save(asNew){
 }
 async function openText(text,name,handle){
   let data; try{ data=unpackFile(text); }catch(e){ alertBox('Datei nicht lesbar',`<p>„${esc(name)}“ ist keine ${esc(APP.desc)}.</p>`); return; }
-  S=migrate(data); UNDO=[]; REDO=[]; SEL=null; DR=null; fileName=name; fileHandle=handle; dirty=false;
+  S=migrate(data); syncRings(); UNDO=[]; REDO=[]; SEL=null; DR=null; fileName=name; fileHandle=handle; dirty=false;
   buildRibbon(); render(); renderProps(); fitAll(); updateTitle(); save2local(); saveMeta(); toast('Geöffnet: '+name);
   if(handle) addRecent(handle);
 }
@@ -1493,11 +1507,11 @@ function SH(){ if(!S.sheets||!S.sheets.length){ const f=F(); S.sheets=[{id:uid()
   return S.sheets[Math.min(S.sheetCur||0,S.sheets.length-1)]; }
 function sheetMM(sh){ const base=PAPER[sh.paper]||PAPER.A4; return sh.orient==='hoch'?[base[1],base[0]]:base }
 function vpTitle(vp){ if(vp.k==='leg'||vp.k==='pos') return ''; if(vp.k==='floor'){ const f=S.floors.find(x=>x.id===vp.ref); return f?floorTitle(f):'(gelöscht)' } if(vp.k==='view') return VIEWS[vp.ref]?.n||'Ansicht'; if(vp.k==='hs'){ const h=(S.hsec||[]).find(x=>x.id===vp.ref); return h?hsTitle(h):'(gelöscht)' } if(vp.k==='det'){ const dt=(S.details||[]).find(x=>x.id===vp.ref); return dt?dt.name:'(gelöscht)' } const sc=(S.sections||[]).find(x=>x.id===vp.ref); return sc?'Schnitt '+sc.name:'(gelöscht)' }
-const LEGM={mw:'Mauerwerk',sb:'Stahlbeton',be:'Beton, unbewehrt',dw:'Dämmstoff, weich',dh:'Dämmstoff, hart',lu:'Luftschicht',pu:'Putz',gk:'Gipskarton',pe:'Perimeterdämmung',rd:'Randdämmstreifen',ho:'Holz (Hirnholz / längs)',ku:'Kunststoffverkleidung',ze:'Estrich',fl:'Bodenbelag',fo:'Folie, Dampfbremse',ab:'Abdichtung',zi:'Dachdeckung',pfl:'Pflaster',sand:'Sandbett',scho:'Schotter',erd:'Erdreich'};
-function usedMats(){ const m=new Set(['erd']); if(!S.gel||S.gel.on!==false) gelL().forEach(x=>m.add(x[0])); S.floors.forEach(f=>{ f.walls.forEach(w=>w.layers.forEach(l=>m.add(l.m))); (f.slabs||[]).forEach(sl=>{ m.add(sl.mat); if(num(sl.dU)>0) m.add('dh'); });
-    f.walls.forEach(w=>{ if(w.pab||w.sperr) m.add('ab'); if(num(w.pd)>0) m.add('dh'); if(num(w.sockel)>0&&isWdvs(w)) m.add('pu'); if(f.kind==='geschoss'&&peTop(w,f)!=null) m.add('pe'); });
+const LEGM={mw:'Mauerwerk',sb:'Stahlbeton',be:'Beton, unbewehrt',dw:'Dämmstoff, weich',dh:'Dämmstoff, hart',lu:'Luftschicht',pu:'Putz',gk:'Gipskarton',pe:'Perimeterdämmung',hf:'Holzfaserdämmplatte',rd:'Randdämmstreifen',ho:'Holz (Hirnholz / längs)',ku:'Kunststoffverkleidung',ze:'Estrich',fl:'Bodenbelag',fo:'Folie, Dampfbremse',ab:'Abdichtung',zi:'Dachdeckung',pfl:'Pflaster',sand:'Sandbett',scho:'Schotter',kies:'Kies',erd:'Erdreich'};
+function usedMats(){ const m=new Set(['erd']); if(!S.gel||S.gel.on!==false) { gelL().forEach(x=>m.add(x[0])); if(!S.gel||S.gel.ks!==false) m.add('kies'); } S.floors.forEach(f=>{ f.walls.forEach(w=>w.layers.forEach(l=>m.add(l.m))); (f.slabs||[]).forEach(sl=>{ m.add(sl.mat); if(num(sl.dU)>0) m.add('pe'); if(num(sl.ks)>0) m.add('kies'); if(sl.type==='bp'&&sl.abd!==false) m.add('ab'); });
+    f.walls.forEach(w=>{ if(w.pab||w.sperr) m.add('ab'); if(num(w.pd)>0) m.add('pe'); if(num(w.sockel)>0&&isWdvs(w)) m.add('pu'); if(f.kind==='geschoss'&&peTop(w,f)!=null) m.add('pe'); });
     (f.rings||[]).forEach(r=>m.add(r.m==='ho'?'ho':'sb'));
-    f.rooms.forEach(r=>{ if(r.fb&&r.fb.on){ r.fb.L.forEach(l=>m.add(l.m)); if(r.fb.rd!==false&&r.fb.L.some(l=>l.m==='ze')) m.add('rd'); } }); (f.roofs||[]).forEach(r=>{ m.add('ho'); m.add('zi'); if(r.kv!==false&&r.form!=='flach') m.add('ku'); m.add('dw'); m.add('fo'); m.add('gk'); }); (f.stairs||[]).forEach(st=>m.add(st.mat==='ho'?'ho':'sb')); });
+    f.rooms.forEach(r=>{ if(r.fb&&r.fb.on){ r.fb.L.forEach(l=>m.add(l.m)); if(r.fb.rd!==false&&r.fb.L.some(l=>l.m==='ze')) m.add('rd'); } }); (f.roofs||[]).forEach(r=>{ if(r.form!=='flach'&&num(roofAB(r).ud)>0&&roofAB(r).udm!=='up') m.add('hf'); m.add('ho'); m.add('zi'); if(r.kv!==false&&r.form!=='flach') m.add('ku'); m.add('dw'); m.add('fo'); m.add('gk'); }); (f.stairs||[]).forEach(st=>m.add(st.mat==='ho'?'ho':'sb')); });
   return Object.keys(LEGM).filter(k=>m.has(k)); }
 function showToggles(){ return `<label class="chk"><input type="checkbox" id="tgAx" ${S.axesShow!==false?'checked':''}> Achsen</label><label class="chk"><input type="checkbox" id="tgPos" ${S.posShow?'checked':''}> Positionen</label>`+(F().kind==='gruendung'&&TAB==='draw'?`<label class="chk" title="Maßketten rund um die Fundamente, auch auf dem Druckblatt"><input type="checkbox" id="tgFd" ${S.fundDims!==false?'checked':''}> Außenmaße</label>`:''); }
 function legendSVG(pre){ const s=SS, W=78*s, rh=7*s, sw=14*s, sh_=5*s; let y=0, h='';
@@ -1506,9 +1520,10 @@ function legendSVG(pre){ const s=SS, W=78*s, rh=7*s, sw=14*s, sh_=5*s; let y=0, 
   for(const k of usedMats()){ const x0=0, y0=y; const r=`x="${x0}" y="${y0}" width="${sw}" height="${sh_}"`;
     h+=`<rect ${r} fill="#fff"/>`; const pat=FILLPAT[k]||({zi:'zi',erd:'erd'})[k];
     if(['pfl','sand','scho'].includes(k)) h+=gelTex(k,x0,x0+sw,-y0,-y0-sh_,k==='pfl'?s:s*0.8,k==='pfl'?x0+sw/2:x0);
+    if(k==='kies') h+=kiesSVG(x0,x0+sw,-y0-sh_,-y0,s*0.8,false);
     if(k==='ku') h+=`<rect ${r} fill="#555"/>`; if(k==='ho') h+=holzFill([[x0,-y0],[x0+sw*0.36,-y0],[x0+sw*0.36,-y0-sh_],[x0,-y0-sh_]])+holzFill([[x0+sw*0.36,-y0],[x0+sw,-y0],[x0+sw,-y0-sh_*0.5],[x0+sw*0.36,-y0-sh_*0.5]])+holzFill([[x0+sw*0.36,-y0-sh_*0.5],[x0+sw,-y0-sh_*0.5],[x0+sw,-y0-sh_],[x0+sw*0.36,-y0-sh_]])+`<path d="M${x0+sw*0.36},${y0}v${sh_}" stroke="#000" stroke-width="${0.2*s}"/>`;
     if(pat) h+=`<rect ${r} fill="url(#${pre}${pat})"/>`;
-    if(['dw','dh','pe','rd'].includes(k)){ const id=pre+'lg'+(CLIPN++), th=k==='rd'?sh_*0.4:sh_; h+=`<clipPath id="${id}"><rect x="${x0}" y="${y0}" width="${sw}" height="${th}"/></clipPath><path clip-path="url(#${id})" d="${insulPath({x1:x0,y1:y0+th/2},{u:{x:1,y:0},n:{x:0,y:1},L:sw},0,sw,-th/2,th/2,k==='pe'?'dh':k==='rd'?'dw':k)}" fill="none" stroke="#000" stroke-width="${0.13*s}"/>`+(k==='rd'?`<path d="M${x0},${y0+th}h${sw}" stroke="#000" stroke-width="${0.2*s}"/>`:''); }
+    if(['dw','dh','pe','hf','rd'].includes(k)){ const id=pre+'lg'+(CLIPN++), th=k==='rd'?sh_*0.4:sh_; h+=`<clipPath id="${id}"><rect x="${x0}" y="${y0}" width="${sw}" height="${th}"/></clipPath><path clip-path="url(#${id})" d="${insulPath({x1:x0,y1:y0+th/2},{u:{x:1,y:0},n:{x:0,y:1},L:sw},0,sw,-th/2,th/2,k==='rd'||k==='hf'?'dw':k)}" fill="none" stroke="#000" stroke-width="${0.13*s}"/>`+(k==='rd'?`<path d="M${x0},${y0+th}h${sw}" stroke="#000" stroke-width="${0.2*s}"/>`:''); }
     if(k==='ab') h+=`<line x1="${x0}" y1="${y0+sh_/2}" x2="${x0+sw}" y2="${y0+sh_/2}" stroke="#000" stroke-width="${0.6*s}"/>`;
     if(k==='fo') h+=`<line x1="${x0}" y1="${y0+sh_/2}" x2="${x0+sw}" y2="${y0+sh_/2}" stroke="#000" stroke-width="${0.25*s}" stroke-dasharray="${1.5*s},${0.6*s}"/>`;
     if(k!=='ab'&&k!=='fo') h+=`<rect ${r} fill="none" stroke="#000" stroke-width="${0.25*s}"/>`;
@@ -1686,6 +1701,7 @@ cv.addEventListener('mousedown',e=>{
     if(le){ const k=le.dataset.lb, ks=SS; SS=lbScale(); const o=lbGet(k)||{x:0,y:0}; SS=ks; if(an&&ASEL!==an.dataset.an){ ASEL=an.dataset.an; buildRibbon(); renderProjection(); } DRAG={k:'lb',key:k,start:raw,ox:o.x,oy:o.y,moved:false}; return }
     if(PT==='hand'&&rn&&!an){ S.secRoomOff=S.secRoomOff||{}; const k=rn.dataset.rn, o=S.secRoomOff[k]||{x:0,y:0}; DRAG={k:'rn',key:k,start:raw,ox:o.x,oy:o.y,moved:false}; return }
     if(PT==='hand'&&an){ const a=(S.annos||[]).find(x=>x.id===an.dataset.an); if(a){ ASEL=a.id; DRAG={k:'anno',start:raw,orig:JSON.parse(JSON.stringify(a)),moved:false,alt:e.altKey}; buildRibbon(); renderProjection(); return } }
+    if(PT==='area'){ DRAG={k:'detrect',area:true,start:snapProj(raw),moved:false}; return }
     if(PT!=='hand'){ annoClick(raw,e); return }
     if(ASEL){ ASEL=null; buildRibbon(); renderProjection(); } }
   if(e.button===0&&TAB==='section'&&DR&&DR.det){ e.preventDefault(); DRAG={k:'detrect',start:raw,moved:false}; return }
@@ -1753,7 +1769,7 @@ window.addEventListener('mousemove',e=>{
   CUR=p; renderPrev(); status(p);
   if(t==='select'){const h=handleHit(raw)!==null||hitTest(raw);cv.style.cursor=h?'pointer':'default'} else cv.style.cursor='';
 });
-window.addEventListener('mouseup',()=>{ if(PAN){ if(!PAN.moved&&(TAB==='view'||TAB==='section'||TAB==='detail')){ const el=PAN.tgt&&PAN.tgt.closest&&PAN.tgt.closest('[data-rt]'); if(el){ selectRef({t:el.dataset.rt,id:el.dataset.rid,fi:+el.dataset.rf}); hiView(); } else { SEL=null; renderProps(); hiView(); } } PAN=null;cv.classList.remove('pan')} if(DRAG&&DRAG.k==='vlb'){ const d=DRAG; DRAG=null; if(d.moved){ const v=SH().vps[d.i]; v.lb=v.lb||{}; v.lb[d.key]={x:d.x,y:d.y}; buildRibbon(); commit(); } return } if(DRAG&&DRAG.k==='band'){ endBand(); return } if(DRAG&&DRAG.k==='detrect'){ endDetRect(); return } if(DRAG&&DRAG.k==='opn'){ endOpDrag(); return } if(DRAG&&DRAG.k==='hnd'){ const h=DRAG; DRAG=null; $('#gPrev').innerHTML=''; if(h.moved) commit(); else askHandle(h.q); return } if(DRAG){const moved=DRAG.moved, k=DRAG.k;DRAG=null;if(moved){ commit(); if((k==='lb'||k==='rn')&&TAB!=='draw') buildRibbon(); }} });
+window.addEventListener('mouseup',()=>{ if(PAN){ if(!PAN.moved&&(TAB==='view'||TAB==='section'||TAB==='detail')){ const el=PAN.tgt&&PAN.tgt.closest&&PAN.tgt.closest('[data-rt]'); if(el){ selectRef({t:el.dataset.rt,id:el.dataset.rid,fi:+el.dataset.rf}); hiView(); } else { SEL=null; renderProps(); hiView(); } } PAN=null;cv.classList.remove('pan')} if(DRAG&&DRAG.k==='vlb'){ const d=DRAG; DRAG=null; if(d.moved){ const v=SH().vps[d.i]; v.lb=v.lb||{}; v.lb[d.key]={x:d.x,y:d.y}; buildRibbon(); commit(); } return } if(DRAG&&DRAG.k==='band'){ endBand(); return } if(DRAG&&DRAG.k==='detrect'){ DRAG.area?endArea():endDetRect(); return } if(DRAG&&DRAG.k==='opn'){ endOpDrag(); return } if(DRAG&&DRAG.k==='hnd'){ const h=DRAG; DRAG=null; $('#gPrev').innerHTML=''; if(h.moved) commit(); else askHandle(h.q); return } if(DRAG){const moved=DRAG.moved, k=DRAG.k;DRAG=null;if(moved){ commit(); if((k==='lb'||k==='rn')&&TAB!=='draw') buildRibbon(); }} });
 cv.addEventListener('wheel',e=>{e.preventDefault();
   const mouse=e.deltaMode===1||(e.deltaX===0&&Math.abs(e.deltaY)>=40&&Number.isInteger(e.deltaY));
   if(e.ctrlKey||mouse){const f=Math.exp(-e.deltaY*(e.ctrlKey?0.01:0.0016)), p=toWorld(e), k=Math.max(0.02,Math.min(1500,view.k*f)); view.x=p.x-(p.x-view.x)*view.k/k; view.y=p.y-(p.y-view.y)*view.k/k; view.k=k;}
@@ -1845,14 +1861,17 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('keyup',e=>{ if(e.key===' '){SPACE=false;cv.classList.remove('pan')} if(e.key==='Shift')SHIFT=false });
 window.addEventListener('resize',()=>{updateView(); if(TAB==='3d') draw3D()});
 
-function deleteSel(){ if(MSEL.length>1){ pushUndo(); const f=F(), KEY={wall:'walls',op:'ops',dim:'dims',text:'texts',room:'rooms',line:'lines',slab:'slabs',roof:'roofs',stair:'stairs',ring:'rings'};
-    for(const it of MSEL){ f[KEY[it.t]]=f[KEY[it.t]].filter(x=>x.id!==it.id); if(it.t==='wall'){ f.ops=f.ops.filter(x=>x.wid!==it.id); f.rings=(f.rings||[]).filter(x=>x.wid!==it.id); } } MSEL=[]; SEL=null; commit(); return }
+/* von Hand gelöscht: auf dieser Wand nicht wieder selbst anlegen */
+function rbOffFor(f,id){ const x=(f.rings||[]).find(q=>q.id===id), w=x&&f.walls.find(q=>q.id===x.wid); if(w&&x.auto) w.rbOff=true; }
+function deleteSel(){ if(SEL&&SEL.t==='varea'){ pushUndo(); S.vareas=(S.vareas||[]).filter(x=>x.id!==SEL.id); SEL=null; commit(); return }
+  if(MSEL.length>1){ pushUndo(); const f=F(), KEY={wall:'walls',op:'ops',dim:'dims',text:'texts',room:'rooms',line:'lines',slab:'slabs',roof:'roofs',stair:'stairs',ring:'rings'};
+    for(const it of MSEL){ if(it.t==='ring') rbOffFor(f,it.id); f[KEY[it.t]]=f[KEY[it.t]].filter(x=>x.id!==it.id); if(it.t==='wall'){ f.ops=f.ops.filter(x=>x.wid!==it.id); f.rings=(f.rings||[]).filter(x=>x.wid!==it.id); } } MSEL=[]; SEL=null; commit(); return }
   const o=selObj(); if(!o) return; pushUndo(); const f=F();
   if(SEL.t==='sec'){ S.sections=S.sections.filter(x=>x.id!==o.id); SEL=null; commit(); return }
   if(SEL.t==='gel'){ S.gel.on=false; SEL=null; buildRibbon(); commit(); return }
   if(SEL.t==='axis'){ S.axes=S.axes.filter(x=>x.id!==o.id); SEL=null; commit(); return }
   const key={wall:'walls',op:'ops',dim:'dims',text:'texts',room:'rooms',line:'lines',slab:'slabs',roof:'roofs',stair:'stairs',ring:'rings'}[SEL.t];
-  f[key]=f[key].filter(x=>x.id!==o.id); if(SEL.t==='wall'){ f.ops=f.ops.filter(x=>x.wid!==o.id); f.rings=(f.rings||[]).filter(x=>x.wid!==o.id); }
+  if(SEL.t==='ring') rbOffFor(f,o.id); f[key]=f[key].filter(x=>x.id!==o.id); if(SEL.t==='wall'){ f.ops=f.ops.filter(x=>x.wid!==o.id); f.rings=(f.rings||[]).filter(x=>x.wid!==o.id); }
   SEL=null; commit(); }
 
 /* =========================================================
@@ -1874,6 +1893,8 @@ function layerZ(w,k,f,ctx,pt){
   else if(L.ub==='ukbp'){ const z=ctx.bpAt(pt); if(z!=null) zb=z; }
   else if(L.ub==='num'&&L.ubv!=null) zb=num(L.ubv);
   else if((!L.ub||L.ub==='auto')&&[...INS,'lu'].includes(L.m)&&w.layers.some(l=>l.ub==='okf')&&ctx.bpAt(pt)==null){ const z=ctx.fundAt(pt); if(z!=null&&z<zb) zb=z; } // Dämmung beginnt wie der Verblender auf dem Fundament
+  else if((!L.ub||L.ub==='auto')&&f.kind!=='dach'&&lowFloor(f)){ const r=wallRoles(w); if(r&&r.out.includes(k)&&ctx.bpAt(pt)==null){ const wt=wdvsTief(w,f,ctx,frame(w)); if(wt) zb=wt.zO; else { const z=ctx.fundAt(pt); if(z!=null&&z<zb) zb=z; } } } // alles vor der tragenden Schale beginnt auf dem Fundament oder hängt am Sockel
+  if(f.kind!=='dach'&&r==='wall'){ const q=wallRoles(w); if(q&&q.out.includes(k)){ const a=attWall(w,f); if(a) return {zb,zt:a.z+(L.m==='pu'&&k===q.out[q.out.length-1]?6:0),att:true}; } }
   return {zb,zt:top};
 }
 function wallOut(g,G){ // +1: Außenseite liegt bei größerem o, -1: bei kleinerem
@@ -1891,7 +1912,7 @@ function extraWallSolids(w,g,f,fi,ctx,out,G){
   const {fr}=g, o=fr.o, sg=wallOut(g,G), oo=sg>0?Math.max(...o):Math.min(...o), s0=Math.min(...g.ls[0]), s1=Math.max(...g.ls[1]), ref={t:'wall',id:w.id,fi};
   const strip=(a,b,zb,zt,mat,ext=0)=>{ if(zt-zb<0.1) return; const q=[P(w,fr,s0-ext,oo+sg*a),P(w,fr,s1+ext,oo+sg*a),P(w,fr,s1+ext,oo+sg*b),P(w,fr,s0-ext,oo+sg*b)]; out.push({pts:q.map(p=>({x:p.x,y:p.y,zb,zt})),mat,ref}); };
   if(w.kind==='fund'){ const zt=ctx.fundTop(g), zb=num(w.ok)-num(w.h), pd=num(w.pd), ab=w.pab?0.5:0;
-    if(ab) strip(0,ab,zb,zt,'ab',ab+pd); if(pd>0) strip(ab,ab+pd,zb,zt+num(w.pdo||0),'dh',ab+pd); return; }
+    if(ab) strip(0,ab,zb,zt,'ab',ab+pd); if(pd>0) strip(ab,ab+pd,zb,zt+num(w.pdo||0),'pe',ab+pd); return; }
   if(num(w.sockel)>0&&isWdvs(w)&&lowFloor(f)){ const zb=layerZ(w,sg>0?w.layers.length-1:0,f,ctx,P(w,fr,fr.L/2,oo)).zb; strip(0,num(w.sockelT)||2,zb,num(w.sockel),'pu'); }
 }
 function roofEaves(r){ const X=[r.x0,r.x1], Y=[r.y0,r.y1], ex=(at,inw)=>({ax:'y',at,inw,from:r.x0,to:r.x1}), ey=(at,inw)=>({ax:'x',at,inw,from:r.y0,to:r.y1});
@@ -1932,7 +1953,7 @@ function modelCtx(){
   const inR=(rc,p)=>p.x>=rc.c.X0-0.5&&p.x<=rc.c.X1+0.5&&p.y>=rc.c.Y0-0.5&&p.y<=rc.c.Y1+0.5;
   const dms=[]; S.floors.forEach(f=>(f.slabs||[]).forEach(sl=>{ if(sl.type==='dm'&&!sl.hid) dms.push(sl) })); const FT=new Map();
   const fundTop=g=>{ const w=g.w, ok=num(w.ok); if(w.okAuto===false) return ok; if(FT.has(w.id)) return FT.get(w.id); let z=ok; const o=g.fr.o; // liegt über dem Fundament nur die Dämmung, reicht es bis an die Bodenplatte
-    for(const t of [0.1,0.35,0.5,0.65,0.9]) for(const q of [0.05,0.5,0.95]){ const p=P(w,g.fr,g.fr.L*t,o[0]+(o[o.length-1]-o[0])*q), b=bps.find(sl=>inPoly(p,sl.pts)); if(!b) continue; const uk=b.ok-b.d, th=num(b.dU)+num(b.sk)+dms.reduce((a,d)=>Math.abs(d.ok-uk)<1?Math.max(a,num(d.d)):a,0); if(th>0&&uk>z&&uk-ok<=th+1) z=uk; }
+    for(const t of [0.1,0.35,0.5,0.65,0.9]) for(const q of [0.05,0.5,0.95]){ const p=P(w,g.fr,g.fr.L*t,o[0]+(o[o.length-1]-o[0])*q), b=bps.find(sl=>inPoly(p,sl.pts)); if(!b) continue; const uk=b.ok-b.d, th=num(b.dU)+num(b.sk)+num(b.ks)+dms.reduce((a,d)=>Math.abs(d.ok-uk)<1?Math.max(a,num(d.d)):a,0); if(th>0&&uk>z&&uk-ok<=th+1) z=uk; }
     FT.set(w.id,z); return z; };
   const quads=[...funds.map(g=>{ const {w,fr}=g, o=fr.o, m=o.length-1, a=Math.min(...g.ls[0]), b=Math.max(...g.ls[1]); return {top:fundTop(g),bot:num(w.ok)-num(w.h),pts:[P(w,fr,a,o[0]),P(w,fr,b,o[0]),P(w,fr,b,o[m]),P(w,fr,a,o[m])]}; }),...pads.map(sl=>({top:num(sl.ok),bot:num(sl.ok)-num(sl.d),pts:sl.pts}))];
   return { fundTop,
@@ -1948,7 +1969,7 @@ function modelCtx(){
     deckeAt(f,p){ for(const sl of (f.slabs||[])) if(sl.type==='decke'&&!sl.hid&&inPoly(p,sl.pts)) return sl; return null; }
   };
 }
-const ROOFL={og:'Ortgang (Brett + Ortgangziegel)',fz:'First-/Gratziegel',us:'Untersicht (Schalung)',kv:'Kunststoffverkleidung',tf:'Stirnbrett First (Pultdach)',pf:'Fußpfette',fpf:'Firstpfette',bl:'Balkenlage',sc:'Schalung (Flachdach)',kb:'Kehlbalken',tb:'Stirnbrett Traufe',tbo:'Traufbohle',ri:'Dachrinne',sp:'Sparren',zd:'Zwischensparrendämmung',kl:'Konterlattung',la:'Lattung',de:'Dachdeckung',db:'Dampfbremse',il:'Innenlattung',gk:'Gipskarton',rw:'Dachfenster'};
+const ROOFL={og:'Ortgang (Brett + Ortgangziegel)',fz:'First-/Gratziegel',us:'Untersicht (Schalung)',kv:'Kunststoffverkleidung',tf:'Stirnbrett First (Pultdach)',pf:'Fußpfette',fpf:'Firstpfette',bl:'Balkenlage',sc:'Schalung (Flachdach)',kb:'Kehlbalken',tb:'Stirnbrett Traufe',tbo:'Traufbohle',ri:'Dachrinne',sp:'Sparren',zd:'Zwischensparrendämmung',ud:'Unterdeckung',kl:'Konterlattung',la:'Lattung',at:'Attika',de:'Dachdeckung',db:'Dampfbremse',il:'Innenlattung',gk:'Gipskarton',rw:'Dachfenster'};
 function buildSolids(opt={}){
   const out=[], ctx=modelCtx(); out.wl=[]; const SH_=stairHoles();
   S.floors.forEach((f,fi)=>{
@@ -1957,14 +1978,14 @@ function buildSolids(opt={}){
     for(const w of f.walls){ if(w.hid||(opt.only&&w.id!==opt.only)) continue; const g=G.get(w.id); if(!g) continue; const {fr}=g, o=fr.o, m=w.layers.length;
       const ops=w.kind==='fund'?[]:f.ops.filter(x=>x.wid===w.id&&!x.hid).sort((a,b)=>a.pos-b.pos);
       const pieces=[]; let a=null; for(const op of ops){pieces.push([a,op.pos]); a=op.pos+op.w} pieces.push([a,null]);
-      const zPE=peTop(w,f);
+      const zPE=peTop(w,f), nW0=out.length;
       for(let k=0;k<m;k++){ if(w.layers[k].hid) continue; const pieces=wallPieces(w,ops,k);
         const mid=P(w,fr,fr.L/2,(o[k]+o[k+1])/2);
         const Z0=w.kind==='fund'?{zb:num(w.ok)-num(w.h),zt:ctx.fundTop(g)}:layerZ(w,k,f,ctx,mid), RNG=zPE!=null&&INS.includes(w.layers[k].m)&&Z0.zb<zPE-0.5&&Z0.zt>zPE+0.5?[[Z0.zb,zPE,'pe',0],[zPE,Z0.zt,w.layers[k].m,1]]:[[Z0.zb,Z0.zt,w.layers[k].m,1]];
         for(const [zA,zE_,mat,isT] of RNG){ const Z={zb:zA,zt:zE_};
         if(Z.zt-Z.zb<0.1) continue; const key=w.id+':'+k+(isT?'':'p'), ref={t:'wall',id:w.id,fi,k};
         const pm={x:mid.x,y:mid.y,ax:Math.abs(fr.u.x)>0.99?'y':Math.abs(fr.u.y)>0.99?'x':''};
-        const WR=isT&&((w.toRoof&&!w.layers[k].obx)||w.layers[k].obr==='roof')&&w.kind!=='fund'?ctx.wallRoofs(w,fr,f.elev):null, RZ=WR?(p=>{const z=ctx.roofZ(WR,p,pm); return z==null?Z.zt:z}):null;
+        const WR=isT&&!Z0.att&&((w.toRoof&&!w.layers[k].obx)||w.layers[k].obr==='roof')&&w.kind!=='fund'?ctx.wallRoofs(w,fr,f.elev):null, RZ=WR?(p=>{const z=ctx.roofZ(WR,p,pm); return z==null?Z.zt:z}):null;
         const rg=w.kind==='fund'?null:(f.rings||[]).find(x=>x.wid===w.id&&!x.hid), rbH=rg&&k===ringLayer(w)?num(rg.h):0, rref=rg?{t:'ring',id:rg.id,fi,k}:null, spr=w.sperr&&lowFloor(f)&&w.kind!=='fund'&&['mw','sb','be'].includes(mat);
         const rbm=rg?rg.m:'sb', rbz=rg&&rg.z!=null&&rg.z!==''?num(rg.z):null;
         const emit=(q,zb,zts)=>{ // zts: Oberkante je Punkt; Ringbalken oben oder auf eigener Höhe (rbz = OK), als Stahlbeton, U-Schale oder Holz
@@ -1992,7 +2013,7 @@ function buildSolids(opt={}){
         for(const op of ops){ const [oa,ob]=opAB(w,op,k), poly=[P(w,fr,oa,o[k]),P(w,fr,ob,o[k]),P(w,fr,ob,o[k+1]),P(w,fr,oa,o[k+1])];
           let z0,z1; if(op.t==='win'){ z0=f.elev+num(op.brh); z1=z0+num(op.h); } else { z0=f.elev; z1=f.elev+num(op.h); }
           z0=Math.max(z0,Z.zb); z1=Math.min(z1,Z.zt); if(z1<=z0){ add(poly,Z.zb,Z.zt); continue; }
-          add(poly,Z.zb,z0); add(poly,z1,Z.zt); holes.push({a:oa,b:ob,z0,z1,t:op.t,k:op.k,brh:op.t==='win'?num(op.brh):0});
+          add(poly,Z.zb,z0); add(poly,z1,Z.zt); holes.push({a:oa,b:ob,z0,z1,id:op.id,t:op.t,k:op.k,brh:op.t==='win'?num(op.brh):0});
         }
         // Daten der ganzen Schicht (für Kanten und Ansichtsflächen mit Löchern)
         let topA=null, topB=null; if(RZ){ const sa=Math.min(...g.ls[0].slice(k,k+2)), sb_=Math.max(...g.ls[1].slice(k,k+2)), n=2*Math.max(1,Math.ceil((sb_-sa)/50));
@@ -2002,19 +2023,21 @@ function buildSolids(opt={}){
           A0:P(w,fr,g.ls[0][k],o[k]),A1:P(w,fr,g.ls[1][k],o[k]),B0:P(w,fr,g.ls[0][k+1],o[k+1]),B1:P(w,fr,g.ls[1][k+1],o[k+1]),
           jn:[!!g.join[0][k],!!g.join[1][k]],tj:[!!(g.tj&&g.tj[0]),!!(g.tj&&g.tj[1])],H:(s,oo)=>P(w,fr,s,oo),ok:o[k],ok1:o[k+1],n:fr.n}); }
       }
+      if(w.kind!=='fund') sockelShape(w,f,fr,ctx,out,nW0);
       extraWallSolids(w,g,f,fi,ctx,out,G);
       if(w.kind!=='fund') for(const op of ops) if(op.t==='win') winSolids(w,g,f,fi,op,out);
     }
     if(opt.only) return;
     for(const sl of (f.slabs||[])){ if(sl.hid) continue; const ref={t:'slab',id:sl.id,fi}; if(sl.type==='decke') pushCut(out,sl.pts,sl.ok-sl.d,sl.ok,sl.mat,ref,SH_); else { const under=(zb,zt,mt)=>{ for(const q of ctx.cutFunds(sl.pts,zb,zt)) out.push({pts:q.map(p=>({x:p.x,y:p.y,zb,zt})),mat:mt,ref}); }; if(sl.type==='dm'){ under(sl.ok-sl.d,sl.ok,sl.mat||'dh'); continue; } out.push({pts:sl.pts.map(p=>({x:p.x,y:p.y,zb:sl.ok-sl.d,zt:sl.ok})),mat:sl.mat,ref}); let z=sl.ok-sl.d;
-      for(const [t,m] of [[num(sl.dU),'dh'],[num(sl.sk),'be']]) if(t>0){ under(z-t,z,m); z-=t; } } }
+      for(const [t,m] of [[num(sl.dU),'pe'],[num(sl.sk),'be'],[num(sl.ks),'kies']]) if(t>0){ under(z-t,z,m); z-=t; } } }
     for(const st of (f.stairs||[])) if(!st.hid) stairSolids(st,f,fi,out);
     for(const r of f.rooms){ if(r.hid||!r.fb||!r.fb.on||r.pts.length<3) continue; let z=f.elev+fbTotal(r);
       const iz=r.fb.L.map(l=>l.m).lastIndexOf('ze'), rt=r.fb.rd!==false&&iz>=0?1:0, IN=rt?insetPoly(r.pts,rt):r.pts, zTop=z; // Randdämmstreifen: Estrich und Belag berühren die Wand nicht
       r.fb.L.forEach((l,li)=>{ const t=num(l.t); if(t>0) pushCut(out,rt&&li<=iz?IN:r.pts,z-t,z,l.m,{t:'room',id:r.id,fi},SH_,{thin:t<1}); z-=t; if(rt&&li===iz) r.pts.forEach((p,i)=>{ const j=(i+1)%r.pts.length; out.push({pts:[p,r.pts[j],IN[j],IN[i]].map(q=>({x:q.x,y:q.y,zb:z,zt:zTop})),mat:'rd',ref:{t:'room',id:r.id,fi},noEdges:true}); }); }); }
-    for(const r of (f.roofs||[])){ if(r.hid) continue; const n0=out.length; roofSolids(r,out); const cov=!(r.hidp||{}).de&&r.form!=='flach'; for(let i=n0;i<out.length;i++){ out[i].ref={t:'roof',id:r.id,fi}; out[i].cov=cov; } }
+    for(const r of (f.roofs||[])){ if(r.hid) continue; const n0=out.length; roofSolids(r,out); const cov=!(r.hidp||{}).de&&r.form!=='flach'; for(let i=n0;i<out.length;i++){ out[i].ref=out[i].wref||{t:'roof',id:r.id,fi}; out[i].cov=cov; } }
   });
   for(const B of (out.carve||[])) carveWalls(out,B);
+  if(S.floors.some(f=>(f.roofs||[]).some(r=>rbMode(r)!=='aus'))) polster(out);
   return out;
 }
 function roofFaces(r,c){
@@ -2025,7 +2048,7 @@ function roofFaces(r,c){
     else { const H=(X1-X0)/2, a=Y0+H, b=Y1-H; F_.push([[X0,Y0],[xc,a],[xc,b],[X0,Y1]],[[xc,a],[X1,Y0],[X1,Y1],[xc,b]],[[X0,Y0],[X1,Y0],[xc,a]],[[X0,Y1],[xc,b],[X1,Y1]]); } }
   return F_;
 }
-function roofAB(r){ return Object.assign({kl:3,zd:true,db:true,il:2.4,gk:1.25},r.ab||{}) }
+function roofAB(r){ return Object.assign({kl:3,zd:true,db:true,il:2.4,gk:1.25,ud:0,udm:'hf'},r.ab||{}) }
 function clipRectPoly(poly,x0,y0,x1,y1){ // Sutherland-Hodgman an achsparallelem Rechteck, poly [[x,y]]
   let out=poly; const edges=[[p=>p[0]>=x0,(a,b)=>{const t=(x0-a[0])/(b[0]-a[0]);return [x0,a[1]+(b[1]-a[1])*t]}],[p=>p[0]<=x1,(a,b)=>{const t=(x1-a[0])/(b[0]-a[0]);return [x1,a[1]+(b[1]-a[1])*t]}],
     [p=>p[1]>=y0,(a,b)=>{const t=(y0-a[1])/(b[1]-a[1]);return [a[0]+(b[0]-a[0])*t,y0]}],[p=>p[1]<=y1,(a,b)=>{const t=(y1-a[1])/(b[1]-a[1]);return [a[0]+(b[0]-a[0])*t,y1]}]];
@@ -2038,25 +2061,37 @@ const RLAY={zd:'Dämmung',db:'Dampfbremse',il:'Innenlattung',gk:'Gipskarton',kl:
 function roofSides(r){ const E=roofEaves(r), all=[{ax:'y',at:r.y0,inw:1,n:'oben'},{ax:'y',at:r.y1,inw:-1,n:'unten'},{ax:'x',at:r.x0,inw:1,n:'links'},{ax:'x',at:r.x1,inw:-1,n:'rechts'}]; return all.map(q=>({...q,kind:E.some(e=>e.ax===q.ax&&e.at===q.at)?'t':'g'})); }
 function wallUnder(r,sd){ let best=null; const zr=num(r.zT); for(const f of S.floors){ if(f.kind==='gruendung'||f.elev>roofCalc(r).first) continue; for(const w of f.walls){ if(w.kind==='fund'||w.hid) continue; const fr=frame(w), m=fr.o.length-1, along=sd.ax==='y'?fr.u.x:fr.u.y; if(Math.abs(along)<0.99) continue;
       const cs=[0,m].map(k=>{ const p=P(w,fr,0,fr.o[k]); return sd.ax==='y'?p.y:p.x; }), oi=cs.findIndex(c=>Math.abs(c-sd.at)<3); if(oi<0) continue; if((cs[1-oi]-cs[oi])*sd.inw<0) continue;
-      const L=oi===0?w.layers:[...w.layers].reverse(), T=L.reduce((a,l)=>a+num(l.t),0), k=L.findIndex(l=>INS.includes(l.m)), ins=k<0?0:L.slice(0,k).reduce((a,l)=>a+num(l.t),0), sc=f.elev*1000+fr.L; let mid=T/2, acc=0; L.forEach((l,i)=>{ const t=num(l.t); if(t>=11&&['mw','sb','be','ho'].includes(l.m)) mid=acc+t/2; acc+=t; }); if(!best||sc>best.sc) best={T,ins,mid,sc}; } } return best||{T:0,ins:0,mid:0}; } // mid = Mitte der tragenden (innersten) Schicht ab Außenkante
+      const L=oi===0?w.layers:[...w.layers].reverse(), T=L.reduce((a,l)=>a+num(l.t),0), k=L.findIndex(l=>INS.includes(l.m)), ins=k<0?0:L.slice(0,k).reduce((a,l)=>a+num(l.t),0), sc=f.elev*1000+fr.L; let mid=T/2, acc=0; L.forEach((l,i)=>{ const t=num(l.t); if(t>=11&&['mw','sb','be','ho'].includes(l.m)) mid=acc+t/2; acc+=t; }); if(!best||sc>best.sc) best={fi:S.floors.indexOf(f),rev:oi!==0,T,ins,mid,sc,L:L.map(l=>({m:l.m,t:num(l.t)})),id:w.id}; } } return best||{T:0,ins:0,mid:0}; } // mid = Mitte der tragenden (innersten) Schicht ab Außenkante
 function roofExt(r){ const c=roofCalc(r), cs=Math.cos(Math.atan(c.t)), U_=roofU(r), pb=r.tbo!==false?(num(r.tbB)||16)*cs:0; const X={}; for(const sd of roofSides(r)){ const w=wallUnder(r,sd), key=sd.ax+(sd.inw>0?'0':'1'), u=U_[key]; X[key]={sd}; for(const k of Object.keys(RLAY)){ const ov=((r.ext||{})[k]||{})[sd.kind]; X[key][k]=ov!=null&&ov!==''?Math.max(-u,num(ov)):k==='zd'?w.ins:k==='kl'||k==='la'?(sd.kind==='t'?pb-u:-u):w.T; } } return X; }
 /* Flachdach: zT = Unterkante Tragwerk. Aufbau nach oben: Balken/Decke, Schalung, Dampfsperre, (Gefälle-)Dämmung, Abdichtung */
 function flachBeams(r){ const b=num(r.fbb)||10, h=num(r.fbh)||20, a=num(r.fba)||62.5, c=roofCalc(r), L=r.x1-r.x0, B=r.y1-r.y0, dir=r.fdir==='x'||r.fdir==='y'?r.fdir:(L<=B?'x':'y'), q0=dir==='x'?c.Y0:c.X0, q1=dir==='x'?c.Y1:c.X1, ps=[]; // dir = Richtung, in der die Balken laufen (automatisch: kurze Seite)
   for(let v=q0+b/2;v<=q1-b/2+0.001;v+=a) ps.push(v); if(ps.length&&q1-b/2-ps[ps.length-1]>a*0.25) ps.push(q1-b/2); return {b,h,a,dir,ps}; }
-function flachSolids(r,c,hid,ab,out){ const {X0,X1,Y0,Y1}=c, wood=r.fk==='ho', box=(x0,y0,x1,y1,zb,zt,mat,part)=>{ const V=z=>typeof z==='function'?z:()=>z; if(x1-x0<0.01||y1-y0<0.01) return; out.push({pts:[[x0,y0],[x1,y0],[x1,y1],[x0,y1]].map(([x,y])=>({x,y,zb:V(zb)(x,y),zt:V(zt)(x,y)})),mat,id:r.id,t:'roof',part}); };
+/* Attika: Wandschichten laufen über die Decke hinaus, Dämmung innen und oben, Abdichtung hochgezogen, Blech */
+function attikaGeo(r){ const W={}; for(const sd of roofSides(r)){ const q=wallUnder(r,sd); let a=0; const L=(q.L||[{m:'mw',t:17.5}]).map(l=>({m:l.m,a,b:(a+=l.t)})); let k=-1; L.forEach((l,i)=>{ if(['mw','sb','be','ho'].includes(l.m)&&(k<0||l.b-l.a>=L[k].b-L[k].a)) k=i; }); if(k<0) k=0; W[sd.ax+(sd.inw>0?'0':'1')]={L:L.slice(0,k+1),s:L[k]}; } return W; }
+function attikaSolids(r,c,hid,out,z0,zR,top){ const W=attikaGeo(r), h=num(r.att.h)||30, zP=zR+h, K=['x0','x1','y0','y1'], n=Math.min(...K.map(k=>W[k].L.length)), LY=K.reduce((o,k)=>{ o[k]=W[k].L.slice(-n); return o; },{});
+  const NO={}; for(const sd of roofSides(r)){ const u=wallUnder(r,sd); if(!u.id) continue; for(const f of S.floors){ const w=f.walls.find(x=>x.id===u.id); if(w){ const a=attWall(w,f); if(a&&a.r===r) NO[sd.ax+(sd.inw>0?'0':'1')]=1; } } }
+  const ring=(A,B,zb,zt,mat,part='at',no={})=>{ const V=z=>typeof z==='function'?z:()=>z, bx=(x0,y0,x1,y1)=>{ if(x1-x0<0.01||y1-y0<0.01) return; out.push({pts:[[x0,y0],[x1,y0],[x1,y1],[x0,y1]].map(([x,y])=>({x,y,zb:V(zb)(x,y),zt:V(zt)(x,y)})),mat,id:r.id,t:'roof',part}); };
+    if(!no.y0) bx(r.x0+A.x0,r.y0+A.y0,r.x1-A.x1,r.y0+B.y0); if(!no.y1) bx(r.x0+A.x0,r.y1-B.y1,r.x1-A.x1,r.y1-A.y1); if(!no.x0) bx(r.x0+A.x0,r.y0+B.y0,r.x0+B.x0,r.y1-B.y1); if(!no.x1) bx(r.x1-B.x1,r.y0+B.y0,r.x1-A.x1,r.y1-B.y1); };
+  const of=(i,q,d=0)=>K.reduce((o,k)=>{ o[k]=LY[k][i][q]+d; return o; },{}), all=(q,d=0)=>K.reduce((o,k)=>{ o[k]=(q==='s'?W[k].s.b:0)+d; return o; },{});
+  for(let i=0;i<n;i++){ const st=i===n-1; ring(of(i,'a'),of(i,'b'),st?zR:z0,zP,LY.x0[i].m,'at',st?{}:NO); }
+  const bi=all('s'), up=all('s',10); ring(bi,up,top,zP,'dh'); const pi=n>1&&LY.x0[0].m==='pu'?1:0; ring(of(pi,'a'),up,zP,zP+6,'dh'); if(pi) ring(of(0,'a'),of(0,'b'),zP,zP+6,'pu','at',NO);
+  ring(all('s',10),all('s',10.8),top,zP+6,'ab'); ring(of(pi,'a'),up,zP+6,zP+6.8,'ab'); ring(bi,all('s',0.5),zR,zP,'fo');
+  const q0=zP+7.4, d=(x,y)=>Math.min(x-r.x0,r.x1-x,y-r.y0,r.y1-y), zq=(x,y)=>q0+Math.max(0,30-d(x,y))*0.015; ring(all('',-3.5),all('s',13),zq,(x,y)=>zq(x,y)+0.4,'me'); ring(all('',-3.9),all('',-3.5),q0-6.5,q0+0.9,'me'); ring(all('s',13),all('s',13.4),q0-7,q0+0.4,'me'); }
+function flachSolids(r,c,hid,ab,out){ const AT=attOn(r)?attikaGeo(r):null, C0=c; if(AT) c={...c,X0:r.x0+AT.x0.s.a,X1:r.x1-AT.x1.s.a,Y0:r.y0+AT.y0.s.a,Y1:r.y1-AT.y1.s.a}; const {X0,X1,Y0,Y1}=c, wood=r.fk==='ho', box=(x0,y0,x1,y1,zb,zt,mat,part)=>{ const V=z=>typeof z==='function'?z:()=>z; if(x1-x0<0.01||y1-y0<0.01) return; out.push({pts:[[x0,y0],[x1,y0],[x1,y1],[x0,y1]].map(([x,y])=>({x,y,zb:V(zb)(x,y),zt:V(zt)(x,y)})),mat,id:r.id,t:'roof',part}); };
   let z=c.zT; const dm=r.fdm==null?0:num(r.fdm), g=num(r.gef)/100, sl=(x,y)=>({s:Y1-y,n:y-Y0,e:X1-x,w:x-X0}[r.pd||'s'])*g;
-  if(wood){ const q=flachBeams(r); if(!hid.bl) for(const v of q.ps) q.dir==='x'?box(X0,v-q.b/2,X1,v+q.b/2,z,z+q.h,'ho','bl'):box(v-q.b/2,Y0,v+q.b/2,Y1,z,z+q.h,'ho','bl'); z+=q.h; if(!hid.sc) box(X0,Y0,X1,Y1,z,z+2.4,'ho','sc'); z+=2.4;
+  if(wood){ const q=flachBeams(r); if(!hid.bl) for(const v of q.ps) q.dir==='x'?box(X0,v-q.b/2,X1,v+q.b/2,z,z+q.h,'ho','bl'):box(v-q.b/2,Y0,v+q.b/2,Y1,z,z+q.h,'ho','bl'); if(!hid.bl&&rbMode(r)!=='aus') for(const v of q.ps) (out.bear=out.bear||[]).push({r:q.dir==='x'?[X0,v-q.b/2,X1,v+q.b/2]:[v-q.b/2,Y0,v+q.b/2,Y1],zb:z,dir:q.dir}); z+=q.h; if(!hid.sc) box(X0,Y0,X1,Y1,z,z+2.4,'ho','sc'); z+=2.4;
     // Innenausbau unter den Balken zwischen den Wänden
     const T=roofSides(r).reduce((o,sd)=>{ o[sd.ax+(sd.inw>0?'0':'1')]=wallUnder(r,sd).T; return o; },{}), ix0=r.x0+T.x0, ix1=r.x1-T.x1, iy0=r.y0+T.y0, iy1=r.y1-T.y1, il=num(ab.il), gk=num(ab.gk);
     if(r.fin!==false){ if(!hid.il&&il>0){ if(q.dir==='x') for(let v=ix0+5;v<ix1-4.8;v+=40) box(v,iy0,v+4.8,iy1,c.zT-il,c.zT,'ho','il'); else for(let v=iy0+5;v<iy1-4.8;v+=40) box(ix0,v,ix1,v+4.8,c.zT-il,c.zT,'ho','il'); } if(!hid.gk&&gk>0) box(ix0,iy0,ix1,iy1,c.zT-il-gk,c.zT-il,'gk','gk'); } }
   else { const d=r.fD==null?25:num(r.fD); if(!hid.de) box(X0,Y0,X1,Y1,z,z+d,'sb','de'); z+=d; }
-  const zR=z; if(dm>0){ if(!hid.db) box(X0,Y0,X1,Y1,z,z+0.4,'fo','db'); if(!hid.zd) box(X0,Y0,X1,Y1,z+0.4,(x,y)=>z+dm+sl(x,y),'dh','zd'); if(!hid.de) box(X0,Y0,X1,Y1,(x,y)=>z+dm+sl(x,y),(x,y)=>z+dm+sl(x,y)+1,'ab','ad'); }
+  const zR=z, a0=AT?r.x0+AT.x0.s.b:X0, a1=AT?r.x1-AT.x1.s.b:X1, b0=AT?r.y0+AT.y0.s.b:Y0, b1=AT?r.y1-AT.y1.s.b:Y1, u_=AT?10:0; if(dm>0){ if(!hid.db) box(a0,b0,a1,b1,z,z+0.4,'fo','db'); if(!hid.zd) box(a0,b0,a1,b1,z+0.4,(x,y)=>z+dm+sl(x,y),'dh','zd'); if(!hid.de) box(a0+u_,b0+u_,a1-u_,b1-u_,(x,y)=>z+dm+sl(x,y),(x,y)=>z+dm+sl(x,y)+1,'ab','ad'); }
+  if(AT){ if(!hid.at) attikaSolids(r,C0,hid,out,c.zT,zR,(x,y)=>zR+dm+(dm>0?sl(x,y):0)); return; }
   if(wood&&r.tb!==false&&!hid.tb){ const zt=(x,y)=>zR+dm+(dm>0?sl(Math.max(X0,Math.min(X1,x)),Math.max(Y0,Math.min(Y1,y)))+1:0)+4, zb=c.zT-2, t=2.4, F4=(e0,e1,mat,part,z0)=>{ box(X0-e1,Y0-e1,X1+e1,Y0-e0,z0,zt,mat,part); box(X0-e1,Y1+e0,X1+e1,Y1+e1,z0,zt,mat,part); box(X0-e1,Y0-e0,X0-e0,Y1+e0,z0,zt,mat,part); box(X1+e0,Y0-e0,X1+e1,Y1+e0,z0,zt,mat,part); };
     F4(0,t,'ho','tb',zb); if(r.kv!==false&&!hid.kv) F4(t,t+0.5,'ku','kv',zb-0.5); }
   if(wood&&r.us!==false&&!hid.us){ const w=2, u=num(r.u); if(u>1){ box(X0,Y0,X1,r.y0,c.zT-w,c.zT,'ho','us'); box(X0,r.y1,X1,Y1,c.zT-w,c.zT,'ho','us'); box(X0,r.y0,r.x0,r.y1,c.zT-w,c.zT,'ho','us'); box(r.x1,r.y0,X1,r.y1,c.zT-w,c.zT,'ho','us'); } } }
 function roofSolids(r,out){
   const c=roofCalc(r), hid=r.hidp||{}, ab=roofAB(r), cs=Math.cos(Math.atan(c.t)), sh=num(r.sh), sb=num(r.sb), sa=num(r.sa);
-  const tSp=sh/cs, tKl=num(ab.kl)/cs, tLa=4/cs, tDe=3/cs, oLa=tSp+tKl, oDe=oLa+tLa;
+  const tSp=sh/cs, tUd=num(ab.ud)/cs, tKl=num(ab.kl)/cs, tLa=4/cs, tDe=3/cs, oLa=tSp+tUd+tKl, oDe=oLa+tLa;
   const RWH=(r.rw||[]).map(w=>{ const q=roofWinRect(r,c,w), xs=q.map(p=>p[0]), ys=q.map(p=>p[1]); return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]; });
   const holeParts=['zd','db','il','gk'];
   const plate=(poly,off0,off1,mat,part)=>{ if(poly.length<3) return; let ps=[poly];
@@ -2083,7 +2118,8 @@ function roofSolids(r,out){
       if(!(b.e&&(b.e.hi?usHi(r):r.usw))){ for(const fc of faces) plate(C(fc),-2/cs,0,'ho','us'); continue; }
       const e=b.e, ed=e.at-e.inw*b.uu, zs=(e.hi?zAt(e,e.at):zAt(e,ed))-2.4/cs, a0=Math.min(ed,e.at), a1=Math.max(ed,e.at), gA=e.ax==='y'?[X0,X1,r.x0,r.x1]:[Y0,Y1,r.y0,r.y1], q4=(p0,p1,v0,v1)=>e.ax==='y'?[[p0,v0],[p1,v0],[p1,v1],[p0,v1]]:[[v0,p0],[v0,p1],[v1,p1],[v1,p0]];
       flat_(b.full?q4(gA[0],gA[1],a0,a1):q4(gA[2],gA[3],a0,a1),zs,zs+2);
-      if(!e.hi) for(const sp of (()=>{ const L=[]; for(let v=gA[0]+sb/2;v<=gA[1]-sb/2+0.01;v+=sa) L.push(v); return L; })()){ const v=Math.min(sp+sb/2+2,gA[1]-2.1); flat_(q4(v-2,v+2,a0,a1),zs+2,zs+8); } // waagerechte Traghölzer neben den Sparren
+      const LY_=e.hi?null:sideLay(r,{ax:e.ax,at:e.at,inw:e.inw}), vbT=!!(LY_&&LY_.vb); if(!e.hi&&!vbT){ const v0=e.at-e.inw*4.2, v1=e.at-e.inw*0.2; flat_(q4(gA[0],gA[1],Math.min(v0,v1),Math.max(v0,v1)),zs+2,zs+6); } // Latte an der Wand
+      if(!e.hi&&(vbT||b.uu>90)) for(const sp of (()=>{ const L=[]; for(let v=gA[0]+sb/2;v<=gA[1]-sb/2+0.01;v+=sa) L.push(v); return L; })()){ const v=Math.min(sp+sb/2+2,gA[1]-2.1); flat_(q4(v-2,v+2,a0,vbT||e.inw<0?a1:a1),zs+2,zs+8); if(vbT&&b.uu>14&&zAt(e,e.at)-zs>14){ const h0=e.at-e.inw*9, h1=e.at-e.inw*5, k=q4(v-2,v+2,Math.min(h0,h1),Math.max(h0,h1)); flat_(k,zs+8,k.map(([x,y])=>Math.max(zs+8.1,c.z(x,y)+5/cs))); } } // Traghölzer mit Abhänger // waagerechte Traghölzer neben den Sparren
       if(r.form!=='walm') for(const [g0,sg,gi] of [[gA[0],-1,gA[2]],[gA[1],1,gA[3]]]){ const q=q4(Math.min(g0,g0+sg*2.4),Math.max(g0,g0+sg*2.4),a0,a1), zt=q.map(([x,y])=>Math.max(zs+0.01,c.z(x,y)-2.4/cs)); flat_(q,zs,zt); // Giebelseite des Kastens schließen
         if(!e.hi){ const v0=e.at-e.inw*2, k=q4(Math.min(g0,gi),Math.max(g0,gi),Math.min(v0,e.at),Math.max(v0,e.at)); flat_(k,zs+2,k.map(([x,y])=>Math.max(zs+2.1,c.z(x,y)-2/cs))); } } } }
   // Ortgang an den Giebelseiten: Ortgangbrett, Kunststoffverkleidung, Ortgangziegel mit Seitenlappen
@@ -2101,9 +2137,10 @@ function roofSolids(r,out){
   else { for(const y of posAlong(Y0,Y1)){ if(r.form==='pult') strips.push([y,X0,X1]); else { const d=r.form==='walm'?Math.min((X1-X0)/2,y-Y0,Y1-y):(X1-X0)/2; if(d>1){ strips.push([y,X0,X0+d]); strips.push([y,X1-d,X1]); } } } }
   const sRect=(a,b0,b1,w)=>alongX?rect(a-w/2,b0,a+w/2,b1):rect(b0,a-w/2,b1,a+w/2);
   if(!hid.sp) for(const [a,b0,b1] of strips) plate(sRect(a,b0,b1,sb),0,tSp,'ho','sp');
-  if(!hid.kl&&tKl>0) for(const [a,b0,b1] of strips) plate(clp(sRect(a,b0,b1,5),'kl'),tSp,oLa,'ho','kl');
+  if(!hid.kl&&tKl>0) for(const [a,b0,b1] of strips) plate(clp(sRect(a,b0,b1,5),'kl'),tSp+tUd,oLa,'ho','kl');
+  if(!hid.ud&&tUd>0) for(const fc of faces){ plate(fc,tSp,tSp+tUd,ab.udm==='up'?'ho':'hf','ud'); plate(fc,tSp+tUd,tSp+tUd+0.1,'fo','ud'); }
   // Traufbohle: liegt am unteren Sparrenende auf den Sparren und stößt hinten an das Stirnbrett
-  if(TBO) for(const e of EV) for(const fc of faces){ const ed=e.at-e.inw*uE, a0=Math.min(ed,ed+e.inw*pB), a1=Math.max(ed,ed+e.inw*pB); const mid=fc.reduce((q,p)=>q+p[e.ax==='y'?1:0],0)/fc.length; if(EV.length>1&&(mid-(e.ax==='y'?(Y0+Y1)/2:(X0+X1)/2))*e.inw>-1) continue; plate(e.ax==='y'?clipRectPoly(fc,-1e7,a0,1e7,a1):clipRectPoly(fc,a0,-1e7,a1,1e7),tSp,tSp+pD,'ho','tbo'); }
+  if(TBO) for(const e of EV) for(const fc of faces){ const ed=e.at-e.inw*uE, a0=Math.min(ed,ed+e.inw*pB), a1=Math.max(ed,ed+e.inw*pB); const mid=fc.reduce((q,p)=>q+p[e.ax==='y'?1:0],0)/fc.length; if(EV.length>1&&(mid-(e.ax==='y'?(Y0+Y1)/2:(X0+X1)/2))*e.inw>-1) continue; plate(e.ax==='y'?clipRectPoly(fc,-1e7,a0,1e7,a1):clipRectPoly(fc,a0,-1e7,a1,1e7),tSp+tUd,tSp+tUd+pD,'ho','tbo'); }
   // Zwischensparrendämmung: Felder zwischen den Sparren, nur über dem Gebäude
   if(!hid.zd&&ab.zd){ const pos=[...new Set(strips.map(s_=>s_[0]))].sort((a,b)=>a-b);
     for(let i=0;i<pos.length-1;i++){ const a0=pos[i]+sb/2, a1=pos[i+1]-sb/2; if(a1-a0<1) continue;
@@ -2131,14 +2168,19 @@ function roofSolids(r,out){
     const R4=(p0,p1,ex=0)=>{ const a0=Math.min(p0,p1), a1=Math.max(p0,p1); return e.ax==='y'?rect(along[0]-ex,a0,along[1]+ex,a1):rect(a0,along[0]-ex,a1,along[1]+ex); }, zt=zH+oDe, zU=(usHi(r)&&r.us!==false&&uH>1?zAt(HIe,HIe.at):zH)-2.4/cs;
     flat(R4(hi,hi+o*2.4,2.4),zU,zt,'ho','tf'); if(r.kv!==false&&!hid.kv){ flat(R4(hi+o*2.4,hi+o*2.9,2.9),zU-0.5,zt,'ku','kv'); flat(R4(hi,hi+o*2.4,2.4),zU-0.5,zU,'ku','kv'); }
     flat(R4(hi-o*1,hi+o*5.4,5.4),zt+tDe,zt+tDe+2,'zi','tf'); flat(R4(hi+o*3.4,hi+o*5.4,5.4),zt-10,zt+tDe,'zi','tf'); flat(R4(hi,hi+o*3.4,5.4),zt,zt+tDe,'zi','tf'); }
-  for(const q of pfettenOf(r,c)){ const [a,b,d,e]=pfRect(q); flat(rect(a,b,d,e),q.top-q.h,q.top,'ho',q.part); (out.carve=out.carve||[]).push({r:[a,b,d,e],zb:q.top-q.h,zt:q.top}); }
+  for(const q of pfettenOf(r,c)){ const [a,b,d,e]=pfRect(q); flat(rect(a,b,d,e),q.top-q.h,q.top,'ho',q.part); (out.carve=out.carve||[]).push({r:[a,b,d,e],zb:q.top-q.h,zt:q.top}); if(rbMode(r)!=='aus') (out.bear=out.bear||[]).push({r:[a,b,d,e],zb:q.top-q.h,dir:q.ax==='y'?'x':'y'});
+    if(q.part==='pf'){ const sd=roofSides(r).find(z=>z.ax===q.ax&&z.at===q.at), y=sd&&sideLay(r,sd); if(y&&y.s&&y.w&&y.w.toRoof&&!hid.zd&&ab.zd) for(const [p0,p1,m] of [[y.s.a,q.a-q.b/2,'dw'],[q.a+q.b/2,y.s.b,'dh']]) if(p1-p0>0.5){ const v0=q.at+q.inw*p0, v1=q.at+q.inw*p1, g=q.ax==='y'?rect(q.from,Math.min(v0,v1),q.to,Math.max(v0,v1)):rect(Math.min(v0,v1),q.from,Math.max(v0,v1),q.to); out.push({pts:g.map(([x,y_])=>({x,y:y_,zb:q.top-q.h,zt:c.z(x,y_)})),mat:m,id:r.id,t:'roof',part:'zd'}); } } }
+  // Vormauerschale zwischen den Sparren bis unter die Unterdeckung
+  if(!hid.sp) for(const sd of roofSides(r)){ if(sd.kind!=='t') continue; const y=sideLay(r,sd); if(!y||!y.vb||!y.w||!y.w.toRoof||y.w.hid) continue; const fr=frame(y.w), A=[P(y.w,fr,0,0),P(y.w,fr,fr.L,0)].map(p=>sd.ax==='y'?p.x:p.y), w0=Math.min(...A), w1=Math.max(...A), ps=[...new Set(strips.map(q=>q[0]))].sort((a,b)=>a-b), v0=sd.at+sd.inw*y.vb.a, v1=sd.at+sd.inw*y.vb.b;
+    for(let i=0;i<ps.length-1;i++){ const a0=Math.max(w0,ps[i]+sb/2), a1=Math.min(w1,ps[i+1]-sb/2); if(a1-a0<1) continue; const n0=out.length; plate(sd.ax==='y'?rect(a0,Math.min(v0,v1),a1,Math.max(v0,v1)):rect(Math.min(v0,v1),a0,Math.max(v0,v1),a1),0,tSp-1/cs,'mw','af'); for(let j=n0;j<out.length;j++) out[j].wref={t:'wall',id:y.w.id,fi:y.u.fi,k:y.vb.k}; } }
   if(r.kb&&r.kb.on&&!hid.kb&&r.form!=='pult'){ const kb={b:8,h:18,...r.kb}, zk=num(kb.z), hh=num(kb.h);
     for(const a of [...new Set(strips.map(s_=>s_[0]))]){ const span=alongX?(Y1-Y0):(X1-X0), mid=alongX?(Y0+Y1)/2:(X0+X1)/2, d=(c.zT+(span/2-u)*c.t-(zk+hh))/c.t; if(d<=5) continue;
       flat(sRect(a,mid-d,mid+d,num(kb.b)),zk,zk+hh,'ho','kb'); } }
   for(const e of E){ const ed=e.at-e.inw*u, along=e.ax==='y'?[X0,X1]:[Y0,Y1], R4=(p0,p1)=>{ const a0=Math.min(p0,p1), a1=Math.max(p0,p1); return e.ax==='y'?rect(along[0],a0,along[1],a1):rect(a0,along[0],a1,along[1]); };
     const zE=e.ax==='y'?c.z((X0+X1)/2,ed):c.z(ed,(Y0+Y1)/2);
-    const TB=r.tb!==false&&!hid.tb, KV=TB&&r.kv!==false&&!hid.kv, fO=TB?(KV?2.9:2.4):0, zTB=zE+tSp+(TBO?pD:tKl);
+    const TB=r.tb!==false&&!hid.tb, KV=TB&&r.kv!==false&&!hid.kv, fO=TB?(KV?2.9:2.4):0, zTB=zE+tSp+tUd+(TBO?pD:tKl);
     if(TB) flat(R4(ed,ed-e.inw*2.4),zE-2.4/cs,zTB,'ho','tb'); if(KV){ flat(R4(ed-e.inw*2.4,ed-e.inw*2.9),zE-2.9/cs,zTB,'ku','kv'); flat(R4(ed,ed-e.inw*2.4),zE-2.9/cs,zE-2.4/cs,'ku','kv'); }
+    if(TBO&&r.ri!==false&&!hid.ri) for(const fc of faces){ const a=ed-e.inw*(fO+3), b_=ed+e.inw*pB, m_=fc.reduce((q,p)=>q+p[e.ax==='y'?1:0],0)/fc.length; if(EV.length>1&&(m_-(e.ax==='y'?(Y0+Y1)/2:(X0+X1)/2))*e.inw>-1) continue; const q=R4(a,b_); out.push({pts:q.map(([x,y])=>({x,y,zb:c.z(x,y)+tSp+tUd+pD,zt:c.z(x,y)+tSp+tUd+pD+0.25})),mat:'me',id:r.id,t:'roof',part:'ri',noEdges:true}); break; }
     if(r.ri!==false&&!hid.ri){ const rr=7.5, dc=ed-e.inw*(fO+0.5+rr), zc=Math.min(zTB,zE+oLa)-2, N=12, t=0.5; // halbrunde Rinne in Scheiben, Unterkante folgt dem Kreis
       for(let i=0;i<N;i++){ const a0=-rr+2*rr*i/N, a1=-rr+2*rr*(i+1)/N, zb0=zc-Math.sqrt(Math.max(0,rr*rr-a0*a0)), zb1=zc-Math.sqrt(Math.max(0,rr*rr-a1*a1));
         const p0=dc+e.inw*a0, p1=dc+e.inw*a1, q=e.ax==='y'?[[along[0],p0],[along[1],p0],[along[1],p1],[along[0],p1]]:[[p0,along[0]],[p0,along[1]],[p1,along[1]],[p1,along[0]]];
@@ -2180,7 +2222,7 @@ function projectView(view){ // view: {v (Blickrichtung), c (Punkt auf Schnittebe
       const nx=L.n.x*sg, ny=L.n.y*sg; if(-(nx*v.x+ny*v.y)<0.02) continue;
       const holes=L.holes.map(hh=>[[H(L.H(hh.a,oo)),hh.z0],[H(L.H(hh.b,oo)),hh.z0],[H(L.H(hh.b,oo)),hh.z1],[H(L.H(hh.a,oo)),hh.z1]]);
       const T=sg<0?L.topA:L.topB; const pp=T?[[H(p0),L.zb],[H(p1),L.zb],...[...T].reverse().map(q=>[H(q.p),q.z])]:[[H(p0),L.zb],[H(p1),L.zb],[H(p1),L.zt],[H(p0),L.zt]];
-      faces.push({p:pp,holes,deco:L.holes.map((hh,i)=>{ const xs=holes[i].map(q=>q[0]); return {h0:Math.min(...xs),h1:Math.max(...xs),z0:hh.z0,z1:hh.z1,t:hh.t,k:hh.k,brh:hh.brh}; }),d:(Dp(p0)+Dp(p1))/2,cut:false,mat:L.mat,ref:L.ref,wf:!T,wfTop:!!T}); }
+      faces.push({p:pp,holes,deco:L.holes.map((hh,i)=>{ const xs=holes[i].map(q=>q[0]); return {h0:Math.min(...xs),h1:Math.max(...xs),z0:hh.z0,z1:hh.z1,t:hh.t,k:hh.k,id:hh.id,brh:hh.brh}; }),d:(Dp(p0)+Dp(p1))/2,cut:false,mat:L.mat,ref:L.ref,wf:!T,wfTop:!!T}); }
     for(const [p0,p1,en] of [[L.A0,L.B0,0],[L.A1,L.B1,1]]){ if(L.jn[en]||L.tj[en]) continue; // Stirnseiten (nur freie Enden)
       const ex=p1.x-p0.x, ey=p1.y-p0.y, len=Math.hypot(ex,ey); if(len<0.1) continue; let nx=ey/len, ny=-ex/len;
       const cx=(L.A0.x+L.A1.x+L.B0.x+L.B1.x)/4, cy=(L.A0.y+L.A1.y+L.B0.y+L.B1.y)/4; if((p0.x-cx)*nx+(p0.y-cy)*ny<0){nx=-nx;ny=-ny}
@@ -2196,19 +2238,19 @@ function projectView(view){ // view: {v (Blickrichtung), c (Punkt auf Schnittebe
       const cut=view.c&&Math.abs((a.x-view.c.x)*v.x+(a.y-view.c.y)*v.y)<0.05&&Math.abs((b.x-view.c.x)*v.x+(b.y-view.c.y)*v.y)<0.05;
       if(!cut&&sd.rz&&Math.abs(ex*sd.rz.x+ey*sd.rz.y)<0.02*Math.hypot(ex,ey)) continue; if(!cut&&sd.cov&&(sd.part==='gk'||((sd.part==='pf'||sd.part==='fpf')&&!view.c))) continue;
       if(!cut&&['sp','la','kl','il','zd','db','kb'].includes(sd.part)&&!(view.c&&(sd.part==='sp'||sd.part==='kb'||sd.part==='kl')&&Math.hypot(ex,ey)>60)) continue; // Sparren und Kehlbalken hinter der Schnittebene zeigen
-      faces.push({p:[[H(a),a.zb],[H(b),b.zb],[H(b),b.zt],[H(a),a.zt]],d:cut?-1e9:(Dp(a)+Dp(b))/2,cut,mat:sd.mat,ref:sd.ref,rw:rwD!=null&&!cut}); }
+      faces.push({p:[[H(a),a.zb],[H(b),b.zb],[H(b),b.zt],[H(a),a.zt]],d:cut?-1e9:(Dp(a)+Dp(b))/2,cut,mat:sd.mat,part:sd.part,ref:sd.ref,rw:rwD!=null&&!cut}); }
     if(['sp','la','kl','il','zd','db','kb'].includes(sd.part)) continue;
     const top=ps.map(p=>[p.x,p.y,p.zt]), bot=ps.map(p=>[p.x,p.y,p.zb]);
     for(const [poly,up] of [[top,1],[bot,-1]]){ if(up>0&&skipUp) continue; let nx=0,ny=0,nz=0; for(let i=0;i<n;i++){const a=poly[i],b=poly[(i+1)%n]; nx+=(a[1]-b[1])*(a[2]+b[2]); ny+=(a[2]-b[2])*(a[0]+b[0]); nz+=(a[0]-b[0])*(a[1]+b[1]);}
       if(nz*up<0){nx=-nx;ny=-ny;nz=-nz} const L=Math.hypot(nx,ny,nz)||1; if(-(nx*v.x+ny*v.y)/L<0.02) continue;
-      faces.push({p:poly.map(q=>[q[0]*u.x+q[1]*u.y,q[2]]),d:poly.reduce((s,q)=>s+q[0]*v.x+q[1]*v.y,0)/n,cut:false,mat:sd.mat,ref:sd.ref,row:up>0?sd.row:0,rw:rwD!=null});
+      faces.push({p:poly.map(q=>[q[0]*u.x+q[1]*u.y,q[2]]),d:poly.reduce((s,q)=>s+q[0]*v.x+q[1]*v.y,0)/n,cut:false,mat:sd.mat,part:sd.part,ref:sd.ref,row:up>0?sd.row:0,rw:rwD!=null});
       if(up>0&&sd.row&&sd.zs>1){ const F0=faces[faces.length-1], zz=F0.p.map(q=>q[1]), z0=Math.min(...zz), z1=Math.max(...zz), ds=ps.map(Dp), d0=Math.min(...ds), d1=Math.max(...ds); F0.pl={z0,z1,d0,d1}; if(z1-z0>sd.zs+1&&Math.abs(z0-sd.ze)<1&&Math.abs(Math.min(...ps.filter((_,i)=>zz[i]<z0+0.5).map(Dp))-d0)<1){ // Streifen über dem Dachüberstand liegt vor der Wand
           const p=clipRectPoly(F0.p,-1e7,-1e7,1e7,z0+sd.zs); if(p.length>=3) faces.push({...F0,p,strip:z0+sd.zs,d:d0+(d1-d0)*sd.zs/(z1-z0)/2}); } } }
   }
   for(const D_ of faces) if(D_.row&&!D_.strip) for(const f of faces) if(f.rw&&f.ref.id===D_.ref.id&&f.d>=D_.d-0.2) f.d=D_.d-0.2; // Dachfenster liegen auf der Deckung
   { const RD=faces.filter(f=>f.row&&!f.strip&&f.pl&&f.pl.z1-f.pl.z0>1).map(f=>({pl:f.pl,q:f.p.map(([x,y])=>({x,y}))})); // vollständig von der Dachfläche verdeckte Teile weglassen
     if(RD.length) for(let i=faces.length-1;i>=0;i--){ const f=faces[i]; if(f.cut||f.row||!f.ref||f.ref.t==='roof') continue; if(RD.some(R_=>f.p.every(([x,z])=>f.d>R_.pl.d0+(z-R_.pl.z0)/(R_.pl.z1-R_.pl.z0)*(R_.pl.d1-R_.pl.d0)&&inPoly({x,y:z},R_.q)))) faces.splice(i,1); } }
-  for(let again=true;again;){ again=false; const C=faces.filter(f=>f.cut&&f.ref&&f.ref.t==='slab'&&['dh','dw','be'].includes(f.mat)&&f.p.length===4), bx=f=>{ const h=f.p.map(q=>q[0]), z=f.p.map(q=>q[1]); return [Math.min(...h),Math.max(...h),Math.min(...z),Math.max(...z)]; };
+  for(let again=true;again;){ again=false; const C=faces.filter(f=>f.cut&&f.ref&&f.ref.t==='slab'&&['dh','pe','dw','be'].includes(f.mat)&&f.p.length===4), bx=f=>{ const h=f.p.map(q=>q[0]), z=f.p.map(q=>q[1]); return [Math.min(...h),Math.max(...h),Math.min(...z),Math.max(...z)]; };
     for(const a of C){ const A=bx(a); for(const b of C){ if(a===b||a.mat!==b.mat||a.ref.id!==b.ref.id) continue; const B=bx(b); if(Math.abs(A[2]-B[2])<0.002&&Math.abs(A[3]-B[3])<0.002&&Math.abs(A[1]-B[0])<0.002){ a.p=[[A[0],A[2]],[B[1],A[2]],[B[1],A[3]],[A[0],A[3]]]; faces.splice(faces.indexOf(b),1); again=true; break; } } if(again) break; } }
   mergeStacked(faces);
   faces.sort((a,b)=>b.d-a.d);
@@ -2264,42 +2306,136 @@ function gelTex(k,x0,x1,z1,z0,s,an){ let d='', sd=7; const rn=()=>(sd=(sd*16807)
   return `<path d="${d}" fill="none" stroke="#000" stroke-width="${0.13*s}" stroke-linejoin="round"/>`; }
 function gelRange(faces,z){ let a=1e9,b=-1e9; for(const f of faces){ if(!f.cut||!f.ref||!['wall','ring','slab'].includes(f.ref.t)) continue; f.p.forEach((p,i)=>{ const q=f.p[(i+1)%f.p.length]; if((p[1]<z)===(q[1]<z)) return; const h=p[0]+(q[0]-p[0])*(z-p[1])/(q[1]-p[1]); a=Math.min(a,h); b=Math.max(b,h); }); } return b<a?null:[a,b]; }
 let GELR=null; // [links, rechts] am Gebäude und äußere Grenzen (für Griffe)
+/* ================= Ansichten: nur die Gebäudehülle, mit Graustufen, Farben und Texturen ================= */
+const VCL={dach:'Dachdeckung',mauer:'Wand, Sichtmauerwerk',putz:'Wand, verputzt',sockel:'Sockel',holz:'Dachrand und Untersicht',metall:'Rinne und Bleche',rahmen:'Fensterrahmen',glas:'Glas',tuer:'Türen',beton:'Beton und Decken'};
+const VDEF={grau:{dach:'#8b9095',mauer:'#ffffff',putz:'#ffffff',sockel:'#d3d6d8',holz:'#d3d6d8',metall:'#aeb3b7',rahmen:'#ffffff',glas:'#eceeef',tuer:'#aeb3b7',beton:'#d3d6d8'},
+ farbe:{dach:'#43484d',mauer:'k:rot',putz:'#fbf8f0',sockel:'#b9b6ae',holz:'#f4f2ec',metall:'#9aa3a8',rahmen:'#ffffff',glas:'#cfe0ea',tuer:'#5d4636',beton:'#cfcfca'}};
+/* Klinker: je Sorte mehrere Steinfarben, bunt gemischt */
+const KLK={rot:['Rot',['#a5492f','#9b4129','#b05537','#93402c']],rotbunt:['Rot-blau bunt',['#a2482f','#7d3a35','#5a4350','#4a4c60','#b25a3c','#6b3b3f']],braun:['Rotbraun',['#7b4233','#6b3a2f','#864a38','#5f352d']],hell:['Hell, sandfarben',['#dccba9','#d2bf9b','#e4d6b8','#cbb48e']],gelb:['Gelb',['#d3a960','#c99b51','#dcb670','#bf8f49']],grau:['Grau',['#a3a5a4','#959897','#b0b2b0','#898c8c']],dunkel:['Dunkel, anthrazit',['#474a4d','#3c3f43','#54575a','#4b4344']],weiss:['Weiß',['#f2f0ea','#eae7df','#f7f5f0']]};
+const VPR={grau:[['#ffffff','Weiß'],['#eceeef','Sehr hell'],['#d3d6d8','Hell'],['#aeb3b7','Mittel'],['#8b9095','Mitteldunkel'],['#62676c','Dunkel'],['#3f4449','Sehr dunkel']],
+ dach:[['#a34a31','Ziegelrot'],['#7c3427','Dunkelrot'],['#6a4336','Braun'],['#83888c','Grau'],['#43484d','Anthrazit'],['#2f4568','Dunkelblau'],['#25282b','Schwarz']],
+ putz:[['#ffffff','Weiß'],['#fbf8f0','Cremeweiß'],['#eadfc8','Beige'],['#f0dfa6','Hellgelb'],['#dfe1e0','Hellgrau'],['#d9a88a','Terrakotta'],['#c9d3c2','Hellgrün']],
+ sockel:[['#b9b6ae','Steingrau'],['#d8d6d0','Hellgrau'],['#8d8f8e','Grau'],['#54585b','Anthrazit']],
+ holz:[['#f4f2ec','Weiß'],['#c89b63','Holz, hell'],['#8a5a36','Holz, dunkel'],['#9a9d9f','Grau'],['#474c51','Anthrazit']],
+ metall:[['#9aa3a8','Zink'],['#b06a42','Kupfer'],['#f2f2f0','Weiß'],['#474c51','Anthrazit']],
+ rahmen:[['#ffffff','Weiß'],['#474c51','Anthrazit'],['#9a9d9f','Grau'],['#a8743f','Holz'],['#2f5d46','Dunkelgrün']],
+ glas:[['#cfe0ea','Hellblau'],['#a9c4d3','Blau'],['#dfe4e7','Neutral']],
+ tuer:[['#5d4636','Holz, dunkel'],['#a8743f','Holz'],['#ffffff','Weiß'],['#474c51','Anthrazit'],['#7c2d26','Rot'],['#2f4568','Blau'],['#2f5d46','Grün']],
+ beton:[['#cfcfca','Betongrau'],['#e6e6e2','Hell'],['#9c9e9d','Dunkel']]};
+const VTX=[['auto','wie Wandaufbau'],['mauer','Mauerwerk, Halbsteinverband'],['glatt','glatt (Putz)'],['schal','Holzschalung, senkrecht'],['schalq','Holzschalung, waagerecht']];
+const VW=()=>({mode:'grau',tex:true,oa:true,fund:false,grau:{},farbe:{},...(S.vw||{})});
+const vMode=V=>V.mode==='farbe'?'farbe':'grau';
+const vCol=(V,cls,o)=>{ if(V.mode==='linien') return '#ffffff'; const m=vMode(V); return (o&&o.vf&&o.vf[m])||(V[m]||{})[cls]||VDEF[m][cls]; };
+const vHex=c=>c&&c.startsWith('k:')?(KLK[c.slice(2)]||KLK.rot)[1][0]:c;
+const vMix=(c,d,t)=>{ const p=q=>[1,3,5].map(i=>parseInt(q.slice(i,i+2),16)), a=p(c), b=p(d); return '#'+a.map((v,i)=>Math.round(v+(b[i]-v)*t).toString(16).padStart(2,'0')).join(''); };
+const vLine=c=>{ const l=[1,3,5].reduce((a,i,k)=>a+parseInt(c.slice(i,i+2),16)*[.3,.59,.11][k],0); return l<95?vMix(c,'#ffffff',0.32):vMix(c,'#000000',l>235?0.42:0.34); };
+const vClass=f=>{ const t=f.ref&&f.ref.t, p=f.part; if(t==='roof') return ['de','fz','ad'].includes(p)||f.mat==='zi'?'dach':p==='rw'?'glas':f.mat==='me'||f.mat==='ab'?'metall':f.mat==='pu'?'putz':'holz'; if(t==='op') return f.mat==='gl'?'glas':f.mat==='ho'?'rahmen':'metall'; if(t==='wall'||t==='ring'){ if(f.mat==='pu') return f.ref.k==null&&t==='wall'?'sockel':'putz'; return f.mat==='mw'?'mauer':f.mat==='ho'?'holz':['sb','be'].includes(f.mat)?'beton':'putz'; } return f.mat==='ho'?'holz':f.mat==='me'?'metall':'beton'; };
+const vBox=p=>{ const h=p.map(q=>q[0]), z=p.map(q=>q[1]); return [Math.min(...h),Math.max(...h),Math.min(...z),Math.max(...z)]; };
+let VTC=new Map();
+/* Mauerwerk im Halbsteinverband ohne Fugenbreite; Klinkersorten mit wechselnden Steinfarben */
+function vMauer(b,col,s,V){ const key='m'+[...b.map(r2),col,s,V.mode].join(); let h=VTC.get(key); if(h!=null) return h; const [x0,x1,z0,z1]=b, st=25/3, L=25, K=V.mode==='farbe'&&col.startsWith('k:')?(KLK[col.slice(2)]||KLK.rot)[1]:null, base=vHex(col); h='';
+  const j0=Math.floor(z0/st+1e-6), j1=Math.ceil(z1/st-1e-6); let dh='', dv=''; const G=K?K.map(()=>''):null;
+  for(let j=j0;j<j1;j++){ const a=Math.max(z0,j*st), c=Math.min(z1,(j+1)*st); if(j>j0) dh+=`M${r2(x0)},${r2(-j*st)}H${r2(x1)}`; const off=j&1?L/2:0; for(let i=Math.floor((x0-off)/L);;i++){ const xa=Math.max(x0,i*L+off), xb=Math.min(x1,(i+1)*L+off); if(xa>=x1-0.01) break; if(xa>x0+0.01) dv+=`M${r2(xa)},${r2(-a)}V${r2(-c)}`; if(G){ let q=Math.imul(i+977,0x27d4eb2d)^Math.imul(j+331,0x165667b1); q=Math.imul(q^(q>>>15),0x85ebca6b); q=Math.imul(q^(q>>>13),0xc2b2ae35); q=(q^(q>>>16))>>>0; const n=q%G.length; if(n) G[n]+=`M${r2(xa)},${r2(-c)}H${r2(xb)}V${r2(-a)}H${r2(xa)}Z`; } } }
+  if(G) G.forEach((d,i)=>{ if(d) h+=`<path d="${d}" fill="${K[i]}"/>`; }); if(s<=13) h+=`<path d="${dh+dv}" fill="none" stroke="${V.mode==='linien'?'#777777':vLine(base)}" stroke-width="${(s>6?0.05:0.09)*s}"/>`;
+  if(VTC.size>40) VTC.clear(); VTC.set(key,h); return h; }
+function vSchal(b,col,s,q){ const [x0,x1,z0,z1]=b; let d=''; if(q) for(let z=Math.ceil(z0/14)*14;z<z1;z+=14) d+=`M${r2(x0)},${r2(-z)}H${r2(x1)}`; else for(let x=Math.ceil(x0/14)*14;x<x1;x+=14) d+=`M${r2(x)},${r2(-z0)}V${r2(-z1)}`; return `<path d="${d}" fill="none" stroke="${vLine(vHex(col))}" stroke-width="${0.1*s}"/>`; }
+/* Dachziegel: Reihen mit gewellter Unterkante, Biberschwanz mit runden Enden im Versatz */
+function vZiegel(f,r,col,s,V){ const [x0,x1,z0,z1]=vBox(f.p); if(!(f.row>0.8)||s>13||z1-z0<4) return ''; const bb=r&&r.ziegel==='bb', st=f.row*(bb?0.45:1), w=bb?18:30, o=f.pl?f.pl.z0:z0, k=Math.min(1,f.row/28), ln=V.mode==='linien'?'#555555':vLine(vHex(col)), key='z'+[x0,x1,z0,z1,o,st,w,s,ln].join(); let h=VTC.get(key); if(h!=null) return h; let d='', dv='';
+  for(let j=0,z=o;z<z1;z+=st,j++){ if(z+st<z0) continue; const off=bb&&j&1?w/2:0; let x=Math.floor((x0-off)/w)*w+off, p=`M${r2(x)},${r2(-z)}`; for(;x<x1;x+=w){ p+=bb?`q${r2(w/2)},${r2(9*k)} ${w},0`:`q${r2(w*.2)},${r2(1.6*k)} ${r2(w*.45)},${r2(0.6*k)}q${r2(w*.27)},${r2(-5.2*k)} ${r2(w*.55)},${r2(-0.6*k)}`; dv+=`M${r2(x)},${r2(-z)}v${r2(-st)}`; if(!bb&&s<6) dv+=`m${r2(w*.45)},${r2(st)}v${r2(-st)}`; } d+=p; }
+  h=`<path d="${dv}" fill="none" stroke="${ln}" stroke-width="${0.05*s}"/><path d="${d}" fill="none" stroke="${ln}" stroke-width="${0.13*s}"/>`; if(VTC.size>40) VTC.clear(); VTC.set(key,h); return h; }
+const vOp=(fi,id)=>((S.floors[fi]||{}).ops||[]).find(x=>x.id===id);
+/* Fenster und Türen deckend: man schaut nicht ins Haus */
+function vDeco(f,s,V){ let h=''; const lw=0.13*s, R_=(x0,z0,x1,z1,fill,w=lw)=>`<path d="M${r2(x0)},${r2(-z0)}H${r2(x1)}V${r2(-z1)}H${r2(x0)}Z" fill="${fill}" stroke="#000" stroke-width="${w}"/>`, L=(d,w=lw,c='#000',ex='')=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" ${ex}/>`;
+  for(const o of f.deco){ const W=o.h1-o.h0, H=o.z1-o.z0; if(W<5||H<5) continue; const op=vOp(f.ref.fi,o.id), fr=6; h+=`<g ${o.id?`data-rt="op" data-rid="${o.id}" data-rf="${f.ref.fi}"`:''}>`;
+    if(o.k==='oeff'){ h+=R_(o.h0,o.z0,o.h1,o.z1,V.mode==='linien'?'#ffffff':'#5a5f63')+'</g>'; continue; }
+    if(o.t==='door'){ const c=vHex(vCol(V,'tuer',op)), ln=V.mode==='linien'?'#000':vLine(c), x0=o.h0+fr, x1=o.h1-fr, z1=o.z1-fr; h+=R_(o.h0,o.z0,o.h1,o.z1,vMix(c,'#ffffff',0.12))+R_(x0,o.z0,x1,z1,c); const m=(x0+x1)/2, P2=o.k==='zwei'?[[x0,m],[m,x1]]:[[x0,x1]]; if(o.k==='zwei') h+=L(`M${r2(m)},${r2(-o.z0)}V${r2(-z1)}`);
+      for(const [a,b] of P2) if(b-a>30) for(const [za,zb] of [[o.z0+14,o.z0+H*.42],[o.z0+H*.48,z1-14]]) h+=L(`M${r2(a+12)},${r2(-za)}H${r2(b-12)}V${r2(-zb)}H${r2(a+12)}Z`,0.1*s,ln); const gx=o.k==='zwei'?m-5:x1-6, gz=o.z0+105; h+=L(`M${r2(gx)},${r2(-gz+4)}v-8M${r2(gx)},${r2(-gz)}h${o.k==='zwei'?-12:-12}`,0.35*s)+'</g>'; continue; }
+    const rc=vHex(vCol(V,'rahmen',op)), gc=vHex(vCol(V,'glas')), n=W>250?3:W>110?2:1; h+=R_(o.h0,o.z0,o.h1,o.z1,rc,0.18*s); const xa=o.h0+fr, xb=o.h1-fr, za=o.z0+fr, zb=o.z1-fr;
+    for(let i=0;i<n;i++){ const a=xa+(xb-xa)*i/n+(i?1.5:0), b=xa+(xb-xa)*(i+1)/n-(i<n-1?1.5:0); if(b-a<6||zb-za<6) continue; const e=Math.min(4.5,(b-a)/5); h+=R_(a,za,b,zb,rc,0.1*s)+R_(a+e,za+e,b-e,zb-e,gc,0.1*s);
+      if(V.oa!==false){ const da=`stroke-dasharray="${1.2*s},${0.8*s}"`, hg=i%2?a+e:b-e, fa=i%2?b-e:a+e, zu=za+e, zo=zb-e; h+=L(`M${r2(fa)},${r2(-zu)}L${r2(hg)},${r2(-(zu+zo)/2)}L${r2(fa)},${r2(-zo)}M${r2(a+e)},${r2(-zu)}L${r2((a+b)/2)},${r2(-zo)}L${r2(b-e)},${r2(-zu)}`,0.09*s,V.mode==='linien'?'#000':'#6d757a',da); } }
+    h+='</g>'; } return h; }
+let VDIR='s';
+/* von einer näheren Wandfläche ganz verdeckt: keine Textur zeichnen (spart viele Linien) */
+function vCover(fc){ const W=fc.filter(f=>f.ref&&f.ref.t==='wall'&&f.p.length>=3).map(f=>({f,b:vBox(f.p),q:f.p.map(([x,y])=>({x,y}))})); W.forEach((a,i)=>{ const cx=(a.b[0]+a.b[1])/2, cz=(a.b[2]+a.b[3])/2, v=a.f.p.map(([x,z])=>({x:x+(cx-x)*0.02,y:z+(cz-z)*0.02})); a.f.cov_=W.some((n,j)=>j>i&&n.b[0]<=v[0].x&&n.f.d<a.f.d-0.01&&!(n.f.deco||[]).some(o=>o.k==='oeff')&&v.every(p=>inPoly(p,n.q))); }); }
+function viewFace(f,s,V,pre){ const fl=S.floors[f.ref&&f.ref.fi], o=!f.ref||!fl?null:f.ref.t==='wall'?fl.walls.find(x=>x.id===f.ref.id):f.ref.t==='roof'?(fl.roofs||[]).find(x=>x.id===f.ref.id):null, cls=vClass(f), wall=f.ref&&f.ref.t==='wall'&&cls!=='sockel', c0=vCol(V,cls,wall||cls==='dach'?o:null), D_=p=>'M'+p.map(([a,z])=>`${r2(a)},${r2(-z)}`).join('L')+'Z', d=D_(f.p)+(f.holes||[]).map(D_).join('');
+  const lw=LG('vis')*0.75*s, rf=f.ref?`data-rt="${f.ref.t}" data-rid="${f.ref.id}" data-rf="${f.ref.fi}"`:''; let h='', out=`<path d="${d}" fill="none" stroke="#000" stroke-width="${lw}" stroke-linejoin="round" pointer-events="none"/>`; const clip=(dd,t)=>{ if(!t) return ''; const id=pre+'vc'+(CLIPN++); return `<clipPath id="${id}"><path d="${dd}" clip-rule="evenodd"/></clipPath><g clip-path="url(#${id})" pointer-events="none">${t}</g>`; };
+  const tex=(tx,b,c)=>!V.tex?'':tx==='mauer'?vMauer(b,c,s,V):tx==='schal'||tx==='schalq'?vSchal(b,c,s,tx==='schalq'):'', plain=c=>vHex(c);
+  h+=`<path ${rf} d="${d}" fill="${plain(c0)}" fill-rule="evenodd" ${f.strip?'':`stroke="#000" stroke-width="${lw}" stroke-linejoin="round"`}/>`;
+  if(wall){ const tx=o&&o.vt&&o.vt!=='auto'?o.vt:cls==='mauer'?'mauer':'glatt', b=vBox(f.p); if(b[1]-b[0]>3&&!f.cov_) h+=clip(d,tex(tx,b,c0));
+    for(const a of (S.vareas||[]).filter(q=>q.v===VDIR)){ const q=[Math.max(a.x0,b[0]),Math.min(a.x1,b[1]),Math.max(a.z0,b[2]),Math.min(a.z1,b[3])]; if(q[1]-q[0]<1||q[3]-q[2]<1) continue; const ac=(a.c||{})[vMode(V)]||(vMode(V)==='grau'?'#d3d6d8':'#c89b63'), col=V.mode==='linien'?'#ffffff':ac, r=`M${r2(q[0])},${r2(-q[2])}H${r2(q[1])}V${r2(-q[3])}H${r2(q[0])}Z`, id=pre+'va'+(CLIPN++); h+=`<clipPath id="${id}"><path d="${d}" clip-rule="evenodd"/></clipPath><g clip-path="url(#${id})"><path data-rt="varea" data-rid="${a.id}" d="${r}" fill="${plain(col)}"/><g pointer-events="none">${tex(a.t||'glatt',q,col)}<path d="${r}" fill="none" stroke="#000" stroke-width="${0.18*s}"/></g></g>`; }
+    h+=out; if(f.deco&&f.deco.length) h+=vDeco(f,s,V); }
+  else if(f.strip){ let e=''; f.p.forEach((a,i)=>{ const b=f.p[(i+1)%f.p.length]; if(Math.abs(a[1]-f.strip)<0.01&&Math.abs(b[1]-f.strip)<0.01) return; e+=`M${r2(a[0])},${r2(-a[1])}L${r2(b[0])},${r2(-b[1])}`; }); h+=(V.tex?clip(d,vZiegel(f,o,c0,s,V)):'')+`<path d="${e}" fill="none" stroke="#000" stroke-width="${lw}" pointer-events="none"/>`; }
+  else if(f.row&&V.tex) h+=clip(d,vZiegel(f,o,c0,s,V))+out; return h; }
+/* Bedienung */
+function vFarbe(k,cls,cur,own){ const V=VW(), m=vMode(V), def=own?'':VDEF[m][cls], L=m==='grau'?VPR.grau:cls==='mauer'?[...Object.entries(KLK).map(([q,v])=>['k:'+q,v[0]]),...VPR.putz.slice(0,1)]:VPR[cls]||VPR.putz, v=cur||def, kn=L.some(x=>x[0]===v);
+  return `<div class="row vcol"><label class="fld">${esc(own||VCL[cls])}<select data-vc="${k}" data-cls="${cls}">${opts([...(own?[['','wie eingestellt']]:[]),...L,...(kn||!v?[]:[[v,'Eigene Farbe']])],v)}</select></label><input type="color" data-vh="${k}" data-cls="${cls}" title="Eigene Farbe wählen" value="${vHex(v||vCol(V,cls))}"></div>`; }
+function viewPanel(P_){ const V=VW(), m=vMode(V); P_.classList.add('show'); requestAnimationFrame(renderGrid); const lin=V.mode==='linien';
+  P_.innerHTML=`<h3>Darstellung der Ansichten</h3><div class="row"><label class="fld">Darstellung<select data-vo="mode">${opts([['grau','Graustufen'],['farbe','Farbig'],['linien','nur Linien']],V.mode)}</select></label></div>
+   ${[['tex','Ziegel und Mauersteine zeigen'],['oa','Öffnungsart der Fenster zeigen'],['fund','Fundamente gestrichelt zeigen']].map(([k,t])=>`<div class="row"><label class="chk"><input type="checkbox" data-vo="${k}" ${V[k]?'checked':''}> ${t}</label></div>`).join('')}
+   ${lin?'':`<div class="sec">${m==='grau'?'Grautöne':'Farben'}</div>`+Object.keys(VCL).map(k=>vFarbe(k,k,(V[m]||{})[k])).join('')+`<button class="pill" data-vreset style="width:100%">Ausgangsfarben</button>`}
+   <p class="hint">Gilt für alle vier Ansichten. Eine einzelne Wand, das Dach, ein Fenster oder eine Tür anklicken, um nur dort etwas zu ändern. Mit „Fläche“ oben ziehst du einen Bereich auf der Wand auf, z. B. für einen Putzstreifen oder Holzschalung.</p>`;
+  P_.querySelectorAll('[data-vo]').forEach(e=>e.onchange=()=>{ pushUndo(); S.vw={...VW(),[e.dataset.vo]:e.type==='checkbox'?e.checked:e.value}; buildRibbon(); commit(); });
+  vBind(P_,(k,v)=>{ const W=VW(); S.vw={...W,[m]:{...(W[m]||{}),[k]:v}}; }); const r=P_.querySelector('[data-vreset]'); if(r) r.onclick=()=>{ pushUndo(); S.vw={...VW(),[m]:{}}; commit(); }; }
+function vBind(P_,set){ P_.querySelectorAll('[data-vc]').forEach(e=>e.onchange=()=>{ pushUndo(); set(e.dataset.vc,e.value); commit(); }); P_.querySelectorAll('[data-vh]').forEach(e=>e.onchange=()=>{ pushUndo(); set(e.dataset.vh,e.value); commit(); }); }
+function viewProps(){ if(TAB!=='view') return; const P_=$('#props'), V=VW(), m=vMode(V); if(!SEL){ viewPanel(P_); return }
+  if(SEL.t==='varea'){ const a=(S.vareas||[]).find(x=>x.id===SEL.id); if(!a){ SEL=null; viewPanel(P_); return } P_.classList.add('show'); requestAnimationFrame(renderGrid); const F_=(k,t,v)=>`<label class="fld">${t}<input data-va="${k}" value="${toU(r2(v))}"></label>`;
+    P_.innerHTML=`<h3>Fläche<button class="pill" data-vx>✕</button></h3><div class="row"><label class="fld">Oberfläche<select data-vt>${opts([['glatt','glatt (Putz)'],...VTX.filter(x=>!['auto','glatt'].includes(x[0]))],a.t||'glatt')}</select></label></div>${V.mode==='linien'?'':vFarbe('c',a.t==='mauer'?'mauer':a.t&&a.t.startsWith('schal')?'holz':'putz',(a.c||{})[m]||(m==='grau'?'#d3d6d8':'#c89b63'),'Farbe').replace('<option value="">wie eingestellt</option>','')}
+     <div class="sec">Größe und Lage (${UL()})</div><div class="row">${F_('b','Breite',a.x1-a.x0)}${F_('h','Höhe',a.z1-a.z0)}</div><div class="row">${F_('x','nach rechts schieben',0)}${F_('z','Unterkante',a.z0)}</div><p class="hint">Die Fläche liegt nur auf der Wand, Fenster und Türen bleiben frei.</p><button class="pill" data-vdel style="width:100%;color:#b3261e">Löschen (Entf)</button>`;
+    vBind(P_,(k,v)=>{ a.c={...(a.c||{}),[m]:v}; }); P_.querySelector('[data-vx]').onclick=()=>{ SEL=null; renderProps(); hiView(); }; P_.querySelector('[data-vdel]').onclick=()=>deleteSel(); P_.querySelector('[data-vt]').onchange=e=>{ pushUndo(); a.t=e.target.value; commit(); };
+    P_.querySelectorAll('[data-va]').forEach(e=>e.onchange=()=>{ const v=fromU(e.value), k=e.dataset.va; if(isNaN(v)||(k!=='x'&&k!=='z'&&v<1)) return; pushUndo(); if(k==='b') a.x1=r2(a.x0+v); if(k==='h') a.z1=r2(a.z0+v); if(k==='x'){ a.x0=r2(a.x0+v); a.x1=r2(a.x1+v); } if(k==='z'){ const h=a.z1-a.z0; a.z0=r2(v); a.z1=r2(v+h); } commit(); }); return; }
+  const o=selObj(); if(!o||!['wall','roof','op'].includes(SEL.t)||(SEL.t==='wall'&&o.kind==='fund')||V.mode==='linien'&&SEL.t!=='wall') return; let h='<div class="sec">Aussehen in der Ansicht</div>', cls=SEL.t==='roof'?'dach':SEL.t==='op'?(o.t==='door'?'tuer':'rahmen'):null;
+  if(SEL.t==='wall'){ const sg=outSide(o), l=sg<0?o.layers[0]:o.layers[o.layers.length-1], tx=o.vt&&o.vt!=='auto'?o.vt:l.m==='mw'?'mauer':'glatt'; cls=tx==='mauer'?'mauer':tx.startsWith('schal')?'holz':'putz'; h+=`<div class="row"><label class="fld">Oberfläche<select data-vt>${opts(VTX,o.vt||'auto')}</select></label></div>`; }
+  if(V.mode!=='linien') h+=vFarbe('c',cls,(o.vf||{})[m],SEL.t==='op'&&o.t!=='door'?'Rahmenfarbe':'Farbe'); if(SEL.t!=='roof') h+=`<div class="row"><button class="pill" data-vall>${SEL.t==='wall'?'Auf alle Außenwände':o.t==='door'?'Auf alle Türen':'Auf alle Fenster'} anwenden</button></div>`;
+  const d=document.createElement('div'); d.className='vlook'; d.innerHTML=h; const hd=P_.querySelector('h3'); hd?hd.after(d):P_.prepend(d);
+  vBind(d,(k,v)=>{ o.vf={...(o.vf||{})}; if(v) o.vf[m]=v; else delete o.vf[m]; }); const t=d.querySelector('[data-vt]'); if(t) t.onchange=()=>{ pushUndo(); o.vt=t.value; delete o.vf; commit(); };
+  const al=d.querySelector('[data-vall]'); if(al) al.onclick=()=>{ pushUndo(); S.floors.forEach(f=>(SEL.t==='wall'?f.walls.filter(w=>w.kind!=='fund'):f.ops.filter(x=>x.t===o.t)).forEach(x=>{ x.vf=o.vf?{...o.vf}:undefined; if(SEL.t==='wall') x.vt=o.vt; })); commit(); toast('Übernommen'); }; }
+function endArea(){ const d=DRAG; DRAG=null; $('#gPrev').innerHTML=''; PT='hand'; if(!d.moved||!d.cur){ buildRibbon(); hint(); toast('Keine Fläche aufgezogen'); return } const a=d.start, b=snapProj(d.cur), x0=Math.min(a.x,b.x), x1=Math.max(a.x,b.x), y0=Math.min(a.y,b.y), y1=Math.max(a.y,b.y); buildRibbon(); hint(); if(x1-x0<5||y1-y0<5){ toast('Fläche zu klein'); return }
+  pushUndo(); S.vareas=S.vareas||[]; const q={id:uid(),v:S.viewDir||'s',x0:r2(x0),x1:r2(x1),z0:r2(-y1),z1:r2(-y0),t:'glatt',c:{}}; S.vareas.push(q); SEL={t:'varea',id:q.id}; MSEL=[]; commit(); }
+const isVb=f=>{ if(!f.ref||f.ref.t!=='wall'||f.ref.k==null) return false; const w=(S.floors[f.ref.fi]||{walls:[]}).walls.find(x=>x.id===f.ref.id), r=w&&wallRoles(w); return !!r&&r.vb===f.ref.k; };
 function viewSVG(faces,pre,opt={}){
+  const V=!faces.isSec&&!faces.plan?VW():null; if(V){ VDIR=opt.ctx&&opt.ctx.startsWith('view:')?opt.ctx.slice(5):S.viewDir||'s'; const zg=num((S.gel||{z:-15}).z), all=faces; faces=all.filter(f=>V.fund||Math.max(...f.p.map(q=>q[1]))>zg+0.5); faces.isSec=false; faces.u=all.u; faces.v=all.v; }
   if(!faces.length) return {svg:'',box:null};
   let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity; faces.forEach(f=>f.p.forEach(([h,z])=>{x0=Math.min(x0,h);x1=Math.max(x1,h);z0=Math.min(z0,z);z1=Math.max(z1,z)}));
-  const s=SS; let h='', gelTop=null; const bx1=x1, lb=(k,g_)=>opt.ctx?LB(opt.ctx+'|'+k,g_):g_;
+  if(V&&!V.fund) z0=Math.max(z0,num((S.gel||{z:-15}).z)-6);
+  const s=SS; let h='', gelTop=null; const bx0=x0, bx1=x1, lb=(k,g_)=>opt.ctx?LB(opt.ctx+'|'+k,g_):g_;
   const gel=faces.plan?{on:false}:S.gel||{on:true,z:-15};
   if(gel.on!==false){ const zg=num(gel.z), ext=150; // Gelände: im Schnitt Erdreich schraffiert, in der Ansicht nur die Linie
     if(faces.isSec) h+=`<rect x="${r2(x0-ext)}" y="${r2(-zg)}" width="${r2(x1-x0+2*ext)}" height="${r2(Math.max(60,zg-z0+40))}" fill="url(#${pre}erd)"/>`;
     if(faces.isSec){ const FA=faces.all||faces; let z=zg; gelTop=gelRange(FA,zg-0.05)||gelRange(FA,zg+0.05); GELR={a:x0-ext,b:x1+ext,l:gelTop&&gelTop[0],r:gelTop&&gelTop[1]}; let last=gelTop, g_='';
+      const ks=gel.ks!==false&&gelTop?{b:num(gel.ksb??40),t:num(gel.kst??30),r:6}:null, KE=ks?[0.05,ks.t/2,ks.t].map(q=>gelRange(FA,zg-q)).filter(Boolean):[], kL=KE.length?Math.max(...KE.map(q=>q[0])):0, kR=KE.length?Math.min(...KE.map(q=>q[1])):0, eL=gelTop&&gelTop[0]-(ks?ks.b+ks.r:0), eR=gelTop&&gelTop[1]+(ks?ks.b+ks.r:0);
       for(const [k,n,t] of gelL()){ const R_=[0.05,t/2,t-0.05].map(q=>gelRange(FA,z-q)).filter(Boolean), e=R_.length?[Math.max(...R_.map(q=>q[0])),Math.min(...R_.map(q=>q[1]))]:last; if(e) last=e;
-        for(const [a,b,an] of e?[[x0-ext,Math.min(e[0],x1+ext),e[0]],[Math.max(e[1],x0-ext),x1+ext,e[1]]]:[[x0-ext,x1+ext,x0]]) if(b-a>0.1) g_+=`<path d="M${r2(a)},${r2(-z)}H${r2(b)}V${r2(-z+t)}H${r2(a)}Z" fill="#fff" stroke="#000" stroke-width="${0.25*s}"/>`+gelTex(k,a,b,z,z-t,s,an);
+        for(const [a,b,an] of ks&&KE.length?[[x0-ext,Math.min(eL,x1+ext),eL],[Math.max(eR,x0-ext),x1+ext,eR]]:e?[[x0-ext,Math.min(e[0],x1+ext),e[0]],[Math.max(e[1],x0-ext),x1+ext,e[1]]]:[[x0-ext,x1+ext,x0]]) if(b-a>0.1) g_+=`<path d="M${r2(a)},${r2(-z)}H${r2(b)}V${r2(-z+t)}H${r2(a)}Z" fill="#fff" stroke="#000" stroke-width="${0.25*s}"/>`+gelTex(k,a,b,z,z-t,s,an);
         z-=t; }
+      if(ks&&KE.length) for(const [a,b,r0] of [[gelTop[0]-ks.b,kL,eL],[kR,gelTop[1]+ks.b,gelTop[1]+ks.b]]){ if(b<x0-ext||a>x1+ext) continue; g_+=kiesSVG(a,b,zg-ks.t,zg,s)+`<path d="M${r2(a)},${r2(-zg+ks.t)}H${r2(b)}" stroke="#000" stroke-width="${0.25*s}"/>`; const d=`M${r2(r0)},${r2(-zg-1)}h${ks.r}v${ks.t+9}h${-ks.r}Z`; g_+=`<path d="${d}" fill="#fff"/><path d="${d}" fill="url(#${pre}be)"/><path d="${d}" fill="none" stroke="#000" stroke-width="${0.35*s}"/>`; }
       if(g_) h+=`<g data-rt="gel" data-rid="gel" data-rf="${S.cur}">${g_}</g>`; }
     z0=Math.min(z0,zg-(faces.isSec?Math.max(60,zg-z0+40):0)); x0-=ext; x1+=ext; }
   const ref=f=>f.ref?`data-rt="${f.ref.t}" data-rid="${f.ref.id}" data-rf="${f.ref.fi}"`:'';
   const isMono=f=>f.cut&&!(f.low)&&['mw','be','sb'].includes(f.mat)&&f.ref&&['wall','ring','slab','stair'].includes(f.ref.t), DP=f=>'M'+f.p.map(([a,z])=>`${r2(a)},${r2(-z)}`).join('L')+'Z';
   const mono=()=>{ let g=''; for(const mt of ['mw','be','sb']){ const L=faces.filter(f=>isMono(f)&&f.mat===mt); if(!L.length) continue; // erst alle Umrisse doppelt breit, dann die Flächen: innere Stoßlinien verschwinden
       g+=`<path d="${L.map(DP).join('')}" fill="none" stroke="#000" stroke-width="${LG('cut')*1.5*s}" stroke-linejoin="round"/>`;
-      g+=L.map(f=>`<path ${ref(f)} d="${DP(f)}" fill="#fff" stroke="#fff" stroke-width="${0.06*s}"/>`).join('')+L.map(f=>`<path d="${DP(f)}" fill="url(#${pre}${FILLPAT[mt]})" pointer-events="none"/>`).join(''); } return g; };
+      g+=L.map(f=>`<path ${ref(f)} d="${DP(f)}" fill="#fff" stroke="#fff" style="stroke-width:${r2(0.14*s)}"/>`).join('')+L.map(f=>`<path d="${DP(f)}" fill="url(#${pre}${mt==='mw'&&isVb(f)?'vb':FILLPAT[mt]})" pointer-events="none"/>`).join(''); } return g; };
   let monoDone=false;
-  for(const f of faces){ if(f.low){ h+=`<path ${ref(f)} d="${DP(f)}" fill="#fff" stroke="#8b938e" stroke-width="${0.18*s}" stroke-linejoin="round"/>`; continue; }
+  if(V){ const zg=num((S.gel||{z:-15}).z), lo=f=>Math.max(...f.p.map(q=>q[1]))<=zg+0.5; vCover(faces); for(const f of faces) if(!lo(f)) h+=viewFace(f,s,V,pre); const zb=Math.min(...faces.map(f=>Math.min(...f.p.map(q=>q[1]))))-3; if(zb<zg) h+=`<rect x="${r2(bx0-5)}" y="${r2(-zg)}" width="${r2(bx1-bx0+10)}" height="${r2(zg-zb)}" fill="#fff"/>`; for(const f of faces) if(lo(f)) h+=`<path ${ref(f)} d="${DP(f)}" fill="none" stroke="#000" stroke-width="${LG('hid')*0.7*s}" ${dashArr('dash')}/>`; }
+  if(!V) for(const f of faces){ if(f.low){ h+=`<path ${ref(f)} d="${DP(f)}" fill="#fff" stroke="#8b938e" stroke-width="${0.18*s}" stroke-linejoin="round"/>`; continue; }
     if(faces.plan&&f.cut&&(f.mat==='fo'||f.mat==='ab')){ h+=`<path ${ref(f)} d="${DP(f)}" fill="#bbb" stroke="#000" stroke-width="${0.13*s}"/>`; continue; }
     if(f.cut&&!monoDone){ h+=mono(); monoDone=true; } if(isMono(f)) continue; let d='M'+f.p.map(([a,z])=>`${r2(a)},${r2(-z)}`).join('L')+'Z';
     if(f.holes) d+=f.holes.map(hp=>'M'+hp.map(([a,z])=>`${r2(a)},${r2(-z)}`).join('L')+'Z').join('');
-    if(f.cut&&(f.mat==='fo'||f.mat==='ab')){ const q=f.p, m0=[(q[0][0]+q[3][0])/2,(q[0][1]+q[3][1])/2], m1=[(q[1][0]+q[2][0])/2,(q[1][1]+q[2][1])/2];
+    if(f.cut&&(f.mat==='fo'||f.mat==='ab')){ const q=f.p, m0=[(q[0][0]+q[3][0])/2,(q[0][1]+q[3][1])/2], m1=[(q[1][0]+q[2][0])/2,(q[1][1]+q[2][1])/2]; if(q.length===4){ const n0=[(q[0][0]+q[1][0])/2,(q[0][1]+q[1][1])/2], n1=[(q[2][0]+q[3][0])/2,(q[2][1]+q[3][1])/2]; if(Math.hypot(n1[0]-n0[0],n1[1]-n0[1])>Math.hypot(m1[0]-m0[0],m1[1]-m0[1])+0.01){ m0.splice(0,2,...n0); m1.splice(0,2,...n1); } }
+      if(f.mat==='ab'&&s<=2.51){ h+=`<g ${ref(f)}>${sealSVG([m0,m1],s,0.8)}</g>`; continue; }
       h+=`<line ${ref(f)} x1="${r2(m0[0])}" y1="${r2(-m0[1])}" x2="${r2(m1[0])}" y2="${r2(-m1[1])}" stroke="#000" stroke-width="${(f.mat==='ab'?0.5:0.25)*s}" ${f.mat==='fo'?`stroke-dasharray="${1.5*s},${0.6*s}"`:''}/>`; continue; }
-    if(f.cut){ const pat=FILLPAT[f.mat]||(f.mat==='zi'?'zi':null), thk=faceT(f.p), cw=thk<0.35*s?0.18:thk<1.4*s?LG('thin')*0.75:LG('cut'); h+=`<g ${ref(f)}><path d="${d}" fill="${f.mat==='ku'||f.mat==='me'?'#555':f.mat==='rd'&&thk<=0.8*s?'#8a8a8a':'#fff'}"/>`+(pat?`<path d="${d}" fill="url(#${pre}${pat})"/>`:'')+(['dw','dh','pe'].includes(f.mat)||(f.mat==='rd'&&thk>0.8*s)?loopsFace(f.p,f.mat==='pe'?'dh':f.mat==='rd'?'dw':f.mat):'')+(f.mat==='ho'?holzFill(f.p):'')+`<path d="${d}" fill="none" stroke="#000" stroke-width="${cw*s}" stroke-linejoin="round"/></g>`; }
+    if(f.cut&&f.mat==='kies'){ const hs=f.p.map(q=>q[0]), zs_=f.p.map(q=>q[1]); h+=`<g ${ref(f)}><path d="${d}" fill="#fff"/>${kiesSVG(Math.min(...hs),Math.max(...hs),Math.min(...zs_),Math.max(...zs_),s,false)}<path d="${d}" fill="none" stroke="#000" stroke-width="${0.25*s}"/></g>`; continue; }
+    if(f.cut){ const pat=FILLPAT[f.mat]||(f.mat==='zi'?'zi':null), thk=faceT(f.p), cw=thk<0.35*s?0.18:thk<1.4*s?LG('thin')*0.75:['mw','sb','be','ho'].includes(f.mat)&&!['ud','kl','la','il','us'].includes(f.part)?LG('cut'):Math.min(LG('cut'),0.35); if(f.part==='de'&&s<=2.51){ const q=ziegelSVG(f,faces.all||faces,s); if(q){ h+=`<g ${ref(f)}>${q}</g>`; continue; } } h+=`<g ${ref(f)}><path d="${d}" fill="${f.mat==='ku'||f.mat==='me'?'#555':f.mat==='rd'&&thk<=0.8*s?'#8a8a8a':'#fff'}"/>`+(pat?`<path d="${d}" fill="url(#${pre}${pat})"/>`:'')+(['dw','dh','pe','hf'].includes(f.mat)||(f.mat==='rd'&&thk>0.8*s)?loopsFace(f.p,f.mat==='rd'||f.mat==='hf'?'dw':f.mat):'')+(f.mat==='ho'?holzFill(f.p):'')+`<path d="${d}" fill="none" stroke="#000" stroke-width="${cw*s}" stroke-linejoin="round"/></g>`; }
     else if(!faces.isSec&&gel.on!==false&&Math.max(...f.p.map(q=>q[1]))<=num(gel.z)+0.5) h+=`<path ${ref(f)} d="${d}" fill="none" stroke="#000" stroke-width="${LG('hid')*0.7*s}" ${dashArr('dash')}/>`;
     else if(f.strip){ let e=''; f.p.forEach((a,i)=>{ const b=f.p[(i+1)%f.p.length]; if(Math.abs(a[1]-f.strip)<0.01&&Math.abs(b[1]-f.strip)<0.01) return; e+=`M${r2(a[0])},${r2(-a[1])}L${r2(b[0])},${r2(-b[1])}`; }); h+=`<path ${ref(f)} d="${d}" fill="#fff"/><path d="${e}" fill="none" stroke="#000" stroke-width="${(faces.isSec?LG('thin'):LG('vis'))*0.75*s}"/>`+(f.row>0.7*s?rowLines(f.p,f.row,s):''); }
-    else h+=`<path ${ref(f)} d="${d}" fill="#fff" fill-rule="evenodd" stroke="#000" stroke-width="${(faces.isSec?LG('thin'):LG('vis'))*0.75*s}" stroke-linejoin="round"/>`+(f.deco&&!f.cut?openDeco(f.deco,s):'')+(f.row>0.7*s?rowLines(f.p,f.row,s):''); }
+    else h+=`<path ${ref(f)} d="${d}" fill="#fff" fill-rule="evenodd" stroke="#000" stroke-width="${(faces.isSec?LG('thin'):LG('vis'))*0.75*s}" stroke-linejoin="round"/>`+(faces.isSec&&s<=2.51&&f.mat==='ho'&&(['sp','kl','kb'].includes(f.part)||(f.part==='us'&&faceT(f.p)<9))?holzFill(f.p):'')+(f.deco&&!f.cut?openDeco(f.deco,s):'')+(f.row>0.7*s?rowLines(f.p,f.row,s):''); }
+  if(faces.isSec&&!faces.plan){ if(gel.on!==false) h+=erdUnter(faces.all||faces,pre,s); h+=ansSVG(faces.all||faces,s); }
   if(gel.on!==false){ const zg=num(gel.z), Ln=(a,b)=>b>a?`<line x1="${r2(a)}" y1="${r2(-zg)}" x2="${r2(b)}" y2="${r2(-zg)}" stroke="#000" stroke-width="${0.5*s}"/>`:''; h+=(gelTop?Ln(x0,Math.min(x1,gelTop[0]))+Ln(Math.max(x0,gelTop[1]),x1):Ln(x0,x1))+lb('gel',textBlock({x:x1-2*s,y:-zg-1*s},0,['Gelände '+esc(fmH(zg))],1.8,{anchor:'end',valign:'above'})); }
   else if(!faces.plan) h+=`<line x1="${x0-4*s}" y1="0" x2="${x1+4*s}" y2="0" stroke="#000" stroke-width="${0.25*s}" stroke-dasharray="${3*s},${1.5*s}"/>`;
   const lv=new Map(); lv.set(0,{t:'±0,00 OK RFB',k:'roh',id:'null'}); S.floors.forEach(f=>{ if(f.kind==='gruendung') return; lv.set(f.elev,{t:fmH(f.elev)+' OK RFB',k:'roh',id:'r'+f.id});
     const fbs=f.rooms.filter(r=>r.fb&&r.fb.on).map(r=>fbTotal(r)); if(fbs.length){ const cnt={}; fbs.forEach(v=>cnt[v]=(cnt[v]||0)+1); const fb=+Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0][0]; if(fb>0.5) lv.set(f.elev+fb,{t:fmH(f.elev+fb)+' OK FFB',k:'fertig',id:'f'+f.id}); } });
   const zs=faces.map(f=>Math.max(...f.p.map(q=>q[1]))), zmx=Math.max(...zs); let hasRoof=false;
   S.floors.forEach(f=>(f.roofs||[]).forEach(r=>{ if(r.hid) return; const c=roofCalc(r); hasRoof=true; lv.set(c.zT,{t:fmH(c.zT)+' Traufe',k:'roh',id:'t'+r.id}); if(r.form!=='flach') lv.set(c.first,{t:fmH(c.first)+' First',k:'roh',id:'i'+r.id}); }));
-  if(!hasRoof) lv.set(zmx,{t:fmH(zmx),k:'roh',id:'max'}); const zmn=Math.min(...faces.map(f=>Math.min(...f.p.map(q=>q[1])))); if(zmn<-1) lv.set(zmn,{t:fmH(zmn)+' UK Fund.',k:'roh',id:'min'});
+  if(!hasRoof) lv.set(zmx,{t:fmH(zmx),k:'roh',id:'max'}); const zmn=Math.min(...faces.map(f=>Math.min(...f.p.map(q=>q[1])))); if(zmn<-1&&(!V||V.fund)) lv.set(zmn,{t:fmH(zmn)+' UK Fund.',k:'roh',id:'min'});
   const kx=x0-8*s, ZK=[...lv.keys()].sort((a,b)=>a-b), YK=[], hT=2*s*CAPH; // Höhentexte rücken auseinander, wenn sie zu dicht liegen
   for(let i=ZK.length-1;i>=0;i--){ const nb=ZK[i+1], low=nb!=null&&(nb-ZK[i])<4.5*s; YK[i]=-ZK[i]+(low?0.8*s+hT*0.45:-3*s-hT*0.35); if(i<ZK.length-1) YK[i]=Math.max(YK[i],YK[i+1]+hT*1.12); }
   if(!opt.noKoten) ZK.forEach((z,i)=>{ const y=-z, L=lv.get(z), nb=ZK[i+1], below=nb!=null&&(nb-z)<4.5*s; // dicht darüber eine weitere Kote → diese nach unten
@@ -2357,7 +2493,7 @@ function secHandles0(){ if((TAB!=='section'&&TAB!=='detail')||!SEL||PT!=='hand')
     if(t==='slab'){ vert(xm,zt,'OK',(q,z)=>{ q.ok=r2(Math.max(zb+0.1,z)); q.d=r2(q.ok-zb); }); vert(xm,zb,'UK',(q,z)=>{ q.d=r2(Math.max(0.1,zt-z)); }); const off=Math.min(60,(X[1].h-X[0].h)/4,det?(det.x1-det.x0)/8:60); H.push({x:xm-off,y:-(zt+zb)/2,dx:0,dy:1,own:[-zt,-zb],t:'ganze Platte',mv:1,val:d=>'OK '+fmX(zt-d),set:(q,d)=>{ q.ok=r2(zt-d); },ask:{l:'OK Platte',v:toU(zt),conv:fromH,d:z=>zt-z}}); if(o.type==='bp'&&num(o.dU)>0) vert(xm+off,zb-num(o.dU),'UK Dämmung',(q,z)=>{ q.dU=r2(Math.max(0,zb-z)); }); }
     return H; }
   if(t==='roof'){ const r=o, c=roofCalc(r), cs=Math.cos(Math.atan(c.t)), ab=roofAB(r), hid=r.hidp||{}, U_=roofU(r), flach=r.form==='flach', X=flach?null:roofExt(r), sp=num(r.sh)/cs, kl=num(ab.kl)/cs, il=num(ab.il)/cs, gk=num(ab.gk)/cs;
-    const off={zd:sp/2,kl:sp+kl/2,la:sp+kl+2/cs,db:-0.1,il:-0.2-il/2,gk:-0.2-il-gk/2}, on={zd:ab.zd,kl:kl>0,la:true,db:ab.db,il:il>0,gk:gk>0};
+    const ud_=num(ab.ud)/cs, off={zd:sp/2,kl:sp+ud_+kl/2,la:sp+ud_+kl+2/cs,db:-0.1,il:-0.2-il/2,gk:-0.2-il-gk/2}, on={zd:ab.zd,kl:kl>0,la:true,db:ab.db,il:il>0,gk:gk>0};
     for(const sd of roofSides(r)){ const s_=sd.ax==='y'?u.y:u.x; if(Math.abs(s_)<0.99) continue; const cr=sd.ax==='y'?C.x:C.y, lim=sd.ax==='y'?[c.X0,c.X1]:[c.Y0,c.Y1]; if(cr<lim[0]||cr>lim[1]) continue; const key=sd.ax+(sd.inw>0?'0':'1'), zz=vv=>sd.ax==='y'?c.z(cr,vv):c.z(vv,cr), hi=r.form==='pult'&&sd.kind==='g'&&(sd.ax===roofEaves(r)[0].ax);
       if(!flach) for(const k of Object.keys(RLAY)){ if(!on[k]||hid[k]) continue; const vv=sd.at+sd.inw*X[key][k]; H.push({x:vv*s_,y:-(zz(vv)+off[k]),dx:1,dy:0,own:[vv*s_],t:RLAY[k],val:d=>fmtN(r2(((vv*s_+d)/s_-sd.at)*sd.inw))+' cm ab Außenkante',set:(q,d)=>{ q.ext=q.ext||{}; q.ext[k]=q.ext[k]||{}; q.ext[k][sd.kind]=r2(Math.max(-U_[key],((vv*s_+d)/s_-sd.at)*sd.inw)); },ask:{l:RLAY[k]+': cm ab Außenkante Wand',v:fmtN(r2(X[key][k])),conv:num,d:w=>(sd.at+sd.inw*w)*s_-vv*s_}}); }
       const ed=sd.at-sd.inw*U_[key], fk=flach||r.form==='walm'||sd.kind==='t'?'u':hi?'uH':'uG'; H.push({x:ed*s_,y:-(zz(ed)+(flach?10:sp/2)),dx:1,dy:0,own:[ed*s_],t:'Überstand',mv:1,val:d=>'Überstand '+fmtN(r2(Math.max(0,(sd.at-(ed*s_+d)/s_)*sd.inw)))+' cm',set:(q,d)=>{ if(fk==='u'){ if(r.form==='pult'&&(q.uH===''||q.uH==null)) q.uH=num(r.u); if((r.form==='pult'||r.form==='sattel')&&(q.uG===''||q.uG==null)) q.uG=num(r.u); } q[fk]=r2(Math.max(0,(sd.at-(ed*s_+d)/s_)*sd.inw)); },ask:{l:'Überstand (cm)',v:fmtN(U_[key]),conv:num,d:w=>(sd.at-sd.inw*w)*s_-ed*s_}});
@@ -2392,15 +2528,253 @@ function addHsec(){ pushUndo(); S.hsec=S.hsec||[]; const f=F(), n=S.hsec.length+
 function zRange(){ const so=buildSolids(); let a=0,b=100; for(const q of so) for(const p of q.pts){ a=Math.min(a,p.zb); b=Math.max(b,p.zt); } return [Math.floor(a),Math.ceil(b)]; }
 const hiViewIf=()=>{ if(['view','section','detail'].includes(TAB)) hiView(); };
 function hiView(){ renderLayerHandles(); document.querySelectorAll('#gDraw .hiv').forEach(el=>{el.classList.remove('hiv');el.removeAttribute('style')});
-  if(!SEL) return; document.querySelectorAll(`#gDraw [data-rid="${SEL.id}"]`).forEach(el=>{ if(el.tagName==='g'){ el.querySelectorAll('path').forEach(pth=>{pth.classList.add('hiv'); pth.style.stroke='#1a73e8';}); } else { el.classList.add('hiv'); el.style.stroke='#1a73e8'; el.style.fill='#e3eefc'; } }); }
+  if(!SEL) return; document.querySelectorAll(`#gDraw [data-rid="${SEL.id}"]`).forEach(el=>{ if(el.tagName==='g'){ el.querySelectorAll('path').forEach(pth=>{pth.classList.add('hiv'); pth.style.stroke='#1a73e8';}); } else { el.classList.add('hiv'); el.style.stroke='#1a73e8'; if(TAB!=='view') el.style.fill='#e3eefc'; } }); }
 function curDet(){ const L=S.details||[]; return L.find(x=>x.id===S.detId)||L[0]||null }
 function endDetRect(){ const d=DRAG; DRAG=null; $('#gPrev').innerHTML=''; DR=null; if(!d.moved||!d.cur){ toast('Kein Rahmen gezogen'); return }
   const x0=Math.min(d.start.x,d.cur.x), x1=Math.max(d.start.x,d.cur.x), y0=Math.min(d.start.y,d.cur.y), y1=Math.max(d.start.y,d.cur.y);
   if(x1-x0<10||y1-y0<10){ toast('Rahmen zu klein'); return } pushUndo(); S.details=S.details||[];
   const dt={id:uid(),name:'Detail '+(S.details.length+1),sec:S.secId,x0:r2(x0),x1:r2(x1),z0:r2(-y1),z1:r2(-y0),scale:10}; S.details.push(dt); S.detId=dt.id; markDirty(); save2local(); switchTab('detail'); }
-function detSVG(dt,pre,scale){ const sc=(S.sections||[]).find(x=>x.id===dt.sec); if(!sc) return null; const g=secGeom(sc); const keep=SS; SS=(scale||dt.scale)/10;
+/* ================= Anschlüsse im Schnitt: Fugen, Anker, Abdichtung, Z-Sperre … aus dem Modell abgeleitet ================= */
+const FUG=25/3;
+/* Außenseite: +1 = Schichten mit größerem Index liegen außen, -1 = umgekehrt, 0 = Wand ohne Außendämmung */
+function outSide(w){ if(w.kind==='fund') return 0; const k=ringLayer(w), i=w.layers.findIndex(l=>INS.includes(l.m)); return k<0||i<0?0:i>k?1:-1; }
+/* Schichtrollen einer Außenwand: tragend, Dämmung, Vormauerschale */
+function wallRoles(w){ const sg=outSide(w); if(!sg) return null; const k=ringLayer(w), n=w.layers.length, L=[]; for(let i=k+sg;i>=0&&i<n;i+=sg) L.push(i); const vb=L.find(i=>w.layers[i].m==='mw'&&i!==k), ins=L.filter(i=>INS.includes(w.layers[i].m)); return {sg,k,out:L,vb:vb==null?-1:vb,ins,D:L.filter(i=>vb==null||(i-vb)*sg<0).reduce((a,i)=>a+num(w.layers[i].t),0),dI:ins.reduce((a,i)=>a+num(w.layers[i].t),0)}; }
+const anOn=(w,k)=>!(w.an&&w.an[k]===false);
+const gelZ0=()=>num((S.gel||{z:-15}).z);
+/* Z-Sperre: Lagerfuge im Verblender mindestens 15 cm über Gelände, innen eine Fuge höher */
+function zSperre(w,f){ const r=wallRoles(w); if(!r||r.vb<0||!lowFloor(f)||!anOn(w,'z')) return null; const zK=r2(f.elev+Math.ceil((gelZ0()+15-f.elev)/FUG-1e-6)*FUG), zS=r2(zK+r.D*0.8), zI=r2(f.elev+Math.max(1,Math.ceil((zS+3-f.elev)/25))*25); return {zK,zS,zI,r}; }
+/* WDVS ohne Fundament darunter: Dämmung hängt am Sockel, unten 45° abgeschrägt */
+function wdvsTief(w,f,ctx,fr){ const r=wallRoles(w); if(!r||r.vb>=0||!lowFloor(f)||!r.ins.length) return null; const fo=fr.o, i=r.ins[0], pt=P(w,fr,fr.L/2,(fo[i]+fo[i+1])/2); if(ctx.fundAt(pt)!=null||ctx.bpAt(pt)!=null||!S.floors.some(q=>q.walls.some(x=>x.kind==='fund'))) return null; const t=w.an&&w.an.tief!=null&&w.an.tief!==''?num(w.an.tief):25; return {zO:gelZ0()-t,r}; }
+function sockelShape(w,f,fr,ctx,out,n0){ const o=fr.o, zz=zSperre(w,f), wt=wdvsTief(w,f,ctx,fr); if(!zz&&!wt) return; const r=(zz||wt).r, e0=r.sg>0?o[r.k+1]:o[r.k], U=p=>(local({w,fr},p).o-e0)*r.sg, zPE=peTop(w,f);
+  for(let j=n0;j<out.length;j++){ const sd=out[j]; if(!sd.ref||sd.ref.t!=='wall'||sd.ref.id!==w.id||sd.ref.k==null||!r.out.includes(sd.ref.k)||sd.ref.k===r.vb) continue;
+    if(zz&&zPE!=null) for(const p of sd.pts){ const z=zz.zS+(zz.zK-zz.zS)*Math.max(0,Math.min(1,U(p)/r.D)); if(sd.mat==='pe'&&Math.abs(p.zt-zPE)<0.01) p.zt=Math.max(p.zb,z); else if(sd.mat!=='pe'&&INS.includes(sd.mat)&&Math.abs(p.zb-zPE)<0.01) p.zb=Math.min(p.zt,z); }
+    if(wt) for(const p of sd.pts) if(Math.abs(p.zb-wt.zO)<0.01) p.zb=wt.zO-Math.max(0,r.dI-Math.max(0,U(p))); } }
+/* geschnittene Wände aus den Schnittflächen: Lage und Höhenbereiche jeder Schicht */
+function wallCuts(FA){ const M=new Map(); for(const c of FA){ if(!c.cut||!c.ref||(c.ref.t!=='wall'&&c.ref.t!=='ring')||c.ref.k==null) continue; const f=S.floors[c.ref.fi]; if(!f) continue; const id=c.ref.t==='ring'?((f.rings||[]).find(x=>x.id===c.ref.id)||{}).wid:c.ref.id, w=f.walls.find(x=>x.id===id); if(!w||w.kind==='fund') continue;
+    let q=M.get(id); if(!q) M.set(id,q={w,f,L:{}}); const hs=c.p.map(a=>a[0]), zs=c.p.map(a=>a[1]), h0=Math.min(...hs), h1=Math.max(...hs), z0=Math.min(...zs), z1=Math.max(...zs), l=q.L[c.ref.k]||(q.L[c.ref.k]={h0,h1,F:[]}); l.h0=Math.min(l.h0,h0); l.h1=Math.max(l.h1,h1); const top=c.p.filter(a=>a[1]>(z0+z1)/2).map(a=>a[1]), bot=c.p.filter(a=>a[1]<=(z0+z1)/2).map(a=>a[1]); l.F.push({a:Math.max(...bot),b:Math.min(...top),lo:z0,hi:z1,m:c.mat}); }
+  for(const q of M.values()) for(const l of Object.values(q.L)){ l.F.sort((a,b)=>a.lo-b.lo); for(let i=0;i<l.F.length-1;i++){ const a=l.F[i], b=l.F[i+1]; if(a.m===b.m&&b.lo<=a.hi+0.1&&b.a<=a.hi+0.1){ a.b=b.b; a.hi=Math.max(a.hi,b.hi); l.F.splice(i+1,1); i--; } } }
+  const O=[]; for(const q of M.values()){ if(Object.entries(q.L).some(([k,l])=>l.h1-l.h0>num(q.w.layers[k].t)*1.7+1)) continue; O.push(q); } return O; }
+function ansSVG(FA,s){ if(S.ans===false||!FA||!FA.isSec&&!FA.u) return ''; const fine=s<=2.51; let h=''; const Ln=(p,w,d='')=>{ h+=`<path d="M${p.map(([x,z])=>`${r2(x)},${r2(-z)}`).join('L')}" fill="none" stroke="#000" stroke-width="${w*s}" ${d}/>`; }, seal=(p,mm=0.8)=>{ h+=sealSVG(p,s,mm); };
+  // Abdichtung auf der Bodenplatte
+  for(const c of FA){ if(!c.cut||!c.ref||c.ref.t!=='slab') continue; const sl=(S.floors[c.ref.fi].slabs||[]).find(x=>x.id===c.ref.id); if(!sl||sl.type!=='bp'||sl.abd===false||c.mat!==sl.mat) continue; const zt=Math.max(...c.p.map(a=>a[1])); if(Math.abs(zt-num(sl.ok))>0.01) continue; const hs=c.p.map(a=>a[0]); seal([[Math.min(...hs),zt],[Math.max(...hs),zt]]); }
+  for(const {w,f,L} of wallCuts(FA)){ const rl=wallRoles(w), kT=rl?rl.k:ringLayer(w), T=L[kT]; if(!T) continue; const has=(l,z,d=2)=>l&&l.F.some(q=>q.a<=z-d&&q.b>=z+d);
+    // Lagerfugen
+    if(fine&&anOn(w,'fu')) for(const k of Object.keys(L)){ const l=L[k], t=num(w.layers[k].t); if(w.layers[k].m!=='mw') continue; const vb=rl&&+k===rl.vb, st=vb||t<11?FUG:num((w.an||{}).hs)||25; for(const q of l.F){ if(q.m!=='mw') continue; for(let n=Math.ceil((q.lo-f.elev+1.5)/st);;n++){ const z=f.elev+n*st; if(z>q.b-(vb?2:4)) break; if(z<q.a+(vb?2:4)) continue; { const e=vb&&s<=1.01?0.55*s:0; h+=`<rect x="${r2(l.h0-e)}" y="${r2(-z-0.5)}" width="${r2(l.h1-l.h0+2*e)}" height="1" fill="#fff"/>`; if(e){ Ln([[l.h0+0.4,z-0.5],[l.h0+0.4,z+0.5]],0.13); Ln([[l.h1-0.4,z-0.5],[l.h1-0.4,z+0.5]],0.13); } } Ln([[l.h0,z+0.5],[l.h1,z+0.5]],0.25); Ln([[l.h0,z-0.5],[l.h1,z-0.5]],0.25); } } }
+    if(!rl) continue; const I=L[rl.ins[0]]; if(!I) continue; const oD=(I.h0+I.h1)>(T.h0+T.h1)?1:-1, e0=oD>0?T.h1:T.h0, X=u=>e0+oD*u, V=rl.vb>=0?L[rl.vb]:null, D=rl.D, low=lowFloor(f), zs=zSperre(w,f);
+    const zLo=Math.min(...T.F.map(q=>q.lo)), zHi=Math.max(...T.F.map(q=>q.b));
+    if(fine&&V&&anOn(w,'da')) for(let z=f.elev+50;z<zHi-8;z+=50){ if(!has(T,z)||!has(V,z)||(zs&&z<zs.zI+8)) continue; Ln([[X(-6.5),z],[X(D+7.5),z]],0.6); Ln([[X(-6.5),z],[X(-6.5),z+1.6]],0.6); Ln([[X(D+7.5),z],[X(D+7.5),z+1.6]],0.6); Ln([[X(rl.dI+0.4),z-2.2],[X(rl.dI+0.4),z+2.2]],0.35); }
+    if(!V&&fine){ if(anOn(w,'da')) for(let z=f.elev+37.5;z<zHi-8;z+=50){ if(!has(T,z,4)||!I.F.some(q=>q.a<=z-4&&q.b>=z+4&&q.m!=='pe')) continue; Ln([[X(rl.dI),z],[X(-6),z]],0.6); Ln([[X(rl.dI),z-3],[X(rl.dI),z+3]],0.8); }
+      for(const k of rl.out) if(w.layers[k].m==='pu'&&num(w.layers[k].t)>=0.8&&L[k]) for(const q of L[k].F) Ln([[(L[k].h0+L[k].h1)/2,q.lo],[(L[k].h0+L[k].h1)/2,q.hi]],0.25,`stroke-dasharray="${1.6*s},${0.7*s}"`); }
+    if(!low) continue; const bp=FA.find(c=>c.cut&&c.ref&&c.ref.t==='slab'&&c.p.some(a=>Math.abs(a[0]-e0)<0.6)&&Math.abs(Math.max(...c.p.map(a=>a[1]))-zLo)<1.1), zU=bp?Math.min(...bp.p.map(a=>a[1])):zLo;
+    if(V){ if(zs&&V.F.some(q=>q.lo<zs.zK&&q.hi>zs.zK+4)){ if(fine&&has(V,zs.zK+FUG/2,3)){ const a=Math.min(V.h0,V.h1), b=Math.max(V.h0,V.h1), zm=zs.zK+FUG/2; h+=`<rect x="${r2(a)}" y="${r2(-zs.zK-FUG+0.5)}" width="${r2(b-a)}" height="${r2(FUG-1)}" fill="#fff" stroke="#000" stroke-width="${0.25*s}"/>`; Ln([[X(D+1.5),zm],[X(D+num(w.layers[rl.vb].t)-2),zm]],0.35); const q=X(D+num(w.layers[rl.vb].t)-2); Ln([[q-oD*2,zm+1.3],[q,zm],[q-oD*2,zm-1.3]],0.35); }
+        if(anOn(w,'va')) seal([[X(Math.min(6,D*0.5)),zU+0.4],[X(0),zU+0.4],[X(0),Math.min(zs.zI-6,zs.zS-1)]]);
+        seal([[X(D+num(w.layers[rl.vb].t)+1),zs.zK],[X(D),zs.zK],[X(1.4),zs.zS],[X(1.4),zs.zI],[X(-7),zs.zI]]); }
+      else if(anOn(w,'va')) seal([[X(0),zU+0.4],[X(0),Math.max(gelZ0()+30,zLo+5)]]); }
+    else { const lo=Math.min(...I.F.map(q=>q.lo)), pe=peTop(w,f); if(anOn(w,'va')&&zU<zLo+0.1) seal([[X(0),Math.max(zLo,pe||0)],[X(0),lo<zU-1?lo-12:zU]]);
+      if(anOn(w,'ds')&&lo<gelZ0()-3){ const T_=rl.out.reduce((a,i)=>a+num(w.layers[i].t),0), hang=lo<zU-1; seal(hang?[[X(T_+0.3),gelZ0()+5],[X(T_+0.3),lo+rl.dI],[X(0.6),lo-0.6]]:[[X(T_+0.3),gelZ0()+5],[X(T_+0.3),lo]]); } } }
+  // Dach: Pfettenanker, Dampfbremse an der Wand herunter
+  const u=FA.u; if(u) S.floors.forEach(f=>(f.roofs||[]).forEach(r=>{ if(r.hid||r.form==='flach') return; const c=roofCalc(r), ab=roofAB(r); for(const q of pfettenOf(r,c)){ if(q.part!=='pf'&&r.form!=='pult') continue; const s_=q.ax==='y'?u.y:u.x; if(Math.abs(s_)<0.99) continue; const x=(q.at+q.inw*(q.a+q.b*0.15))*s_; if(!FA.some(z=>z.cut&&z.ref&&z.ref.t==='roof'&&z.p.every(a=>Math.abs(a[0]-(q.at+q.inw*q.a)*s_)<=q.b/2+0.1)&&Math.abs(Math.max(...z.p.map(a=>a[1]))-q.top)<0.2)) continue;
+        if(fine&&r.pfa!==false){ Ln([[x,q.top+0.8],[x,q.top-q.h-18]],0.7); Ln([[x-1.6,q.top+0.4],[x+1.6,q.top+0.4]],0.9); }
+        if(fine&&ab.db&&q.part==='pf'){ const sd=roofSides(r).find(e=>e.ax===q.ax&&e.at===q.at), T=sd?wallUnder(r,sd).T:0; if(T){ const y=q.at+q.inw*T, z=q.ax==='y'?c.z(c.xc,y):c.z(y,c.yc); Ln([[y*s_,z],[y*s_,Math.min(q.top-q.h-12,z-20)]],0.4,`stroke-dasharray="${1.8*s},${0.7*s}"`); } } } }));
+  return h; }
+/* Erdreich unter der Bodenplatte zwischen den Fundamenten */
+function erdUnter(FA,pre,s){ const B=FA.filter(c=>c.cut&&c.ref&&c.ref.t==='slab'&&((S.floors[c.ref.fi].slabs||[]).find(x=>x.id===c.ref.id)||{}).type==='bp').map(c=>({a:Math.min(...c.p.map(q=>q[0])),b:Math.max(...c.p.map(q=>q[0])),z:Math.min(...c.p.map(q=>q[1]))})); if(!B.length) return ''; const C=FA.filter(c=>c.cut&&c.mat!=='erd').map(c=>({a:Math.min(...c.p.map(q=>q[0])),b:Math.max(...c.p.map(q=>q[0])),z0:Math.min(...c.p.map(q=>q[1])),z1:Math.max(...c.p.map(q=>q[1]))})), E=[...new Set([...B,...C].flatMap(q=>[r2(q.a),r2(q.b)]))].sort((x,y)=>x-y); const zu=Math.min(...FA.flatMap(c=>c.p.map(q=>q[1]))); let h='', last=null; const put=q=>{ if(q&&q.b-q.a>1) { const r=`<rect pointer-events="none" x="${r2(q.a+0.35*s)}" y="${r2(-q.z+0.2*s)}" width="${r2(q.b-q.a-0.7*s)}" height="${r2(Math.max(20,q.z-zu))}" `; h+=r+`fill="#fff"/>`+r+`fill="url(#${pre}erd)"/>`; } };
+  for(let i=1;i<E.length;i++){ const m=(E[i-1]+E[i])/2, u=B.filter(q=>q.a<m&&q.b>m); if(!u.length) continue; const z=Math.min(...u.map(q=>q.z)); if(C.some(q=>q.a<m&&q.b>m&&q.z0<z-1)) continue; if(last&&Math.abs(last.b-E[i-1])<0.02&&Math.abs(last.z-z)<0.02) last.b=E[i]; else { put(last); last={a:E[i-1],b:E[i],z}; } } put(last); return h; }
+/* Attika auf dieser Wand: die äußeren Schichten laufen ohne Fuge bis Oberkante Attika durch */
+function attWall(w,f){ if(!wallRoles(w)) return null; for(const g of S.floors) for(const r of g.roofs||[]){ if(r.hid||!attOn(r)||(r.hidp&&r.hidp.at)||r.fk!=='sb'||(w.toRoof?num(r.zT)<=f.elev:Math.abs(num(r.zT)-(f.elev+num(w.h??f.height)))>1)) continue; for(const sd of roofSides(r)) if(wallUnder(r,sd).id===w.id) return {r,sd,z:r2(num(r.zT)+num(r.fD??25)+(num(r.att.h)||30))}; } return null; }
+/* ================= Ringbalken und Auflager: wo Holz auf Mauerwerk trifft, liegt immer Beton ================= */
+const holzDach=r=>!(r.form==='flach'&&r.fk==='sb');
+const rbMode=r=>r.rb||'um';
+/* Wände, die unter dem Dachrand stehen (je Seite alle, auch gestückelte) */
+function rbWalls(r){ const O=[]; if(r.hid||!holzDach(r)||rbMode(r)==='aus') return O; const sides=roofSides(r), U=sides.map(sd=>({sd,u:wallUnder(r,sd)})).filter(q=>q.u.id); if(!U.length) return O; const f=S.floors[U.reduce((a,q)=>Math.max(a,q.u.fi),0)];
+  for(const w of f.walls){ if(w.kind==='fund'||w.rbOff) continue; const k=ringLayer(w); if(k<0||w.layers[k].m!=='mw') continue; if(!w.toRoof&&f.elev+num(w.h??f.height)<num(r.zT)-30) continue; const mx=(w.x1+w.x2)/2, my=(w.y1+w.y2)/2; if(mx<r.x0-3||mx>r.x1+3||my<r.y0-3||my>r.y1+3) continue;
+    const fr=frame(w), q=U.find(({sd})=>{ if(Math.abs(sd.ax==='y'?fr.u.x:fr.u.y)<0.99) return false; return [0,fr.o.length-1].some(i=>{ const p=P(w,fr,0,fr.o[i]); return Math.abs((sd.ax==='y'?p.y:p.x)-sd.at)<3; }); });
+    if(rbMode(r)==='um'?(q||wallRoles(w)||num(w.layers[k].t)>=24):(q&&r.form!=='flach'&&(q.sd.kind==='t'||(r.form==='pult'&&q.sd.ax===roofEaves(r)[0].ax)))) O.push({f,w}); } return O; }
+/* selbst angelegte Ringbalken nachführen; von Hand gesetzte oder geänderte bleiben unberührt */
+function syncRings(){ if(!S||!S.floors) return; const need=new Map(); for(const f of S.floors) for(const r of f.roofs||[]) for(const q of rbWalls(r)) if(!need.has(q.w.id)) need.set(q.w.id,{...q,r});
+  for(const f of S.floors){ f.rings=(f.rings||[]).filter(x=>!x.auto||need.has(x.wid)); } for(const {f,w,r} of need.values()) if(!f.rings.some(x=>x.wid===w.id)) f.rings.push({id:uid(),wid:w.id,h:num(r.rbh)||25,m:'sb',z:'',auto:1}); }
+/* Betonpolster unter Pfettenenden und Balken, wo kein Ringbalken durchläuft */
+function polster(out){ const B=out.bear||[]; if(!B.length) return; const inS=(sd,x,y)=>{ let c=0; const ps=sd.pts; for(let i=0;i<ps.length;i++){ const a=ps[i], b=ps[(i+1)%ps.length], v=(b.x-a.x)*(y-a.y)-(b.y-a.y)*(x-a.x); if(Math.abs(v)<1e-6) continue; if(c&&Math.sign(v)!==c) return false; c=Math.sign(v); } return true; };
+  S.floors.forEach((f,fi)=>f.walls.forEach(w=>{ if(w.kind==='fund'||w.hid||w.rbOff) return; const k=ringLayer(w); if(k<0||w.layers[k].m!=='mw'||w.layers[k].hid) return; const fr=frame(w), ax=Math.abs(fr.u.x)>0.99?'x':Math.abs(fr.u.y)>0.99?'y':''; if(!ax) return; const a=P(w,fr,0,fr.o[k]), b=P(w,fr,fr.L,fr.o[k+1]), R_=[Math.min(a.x,b.x),Math.min(a.y,b.y),Math.max(a.x,b.x),Math.max(a.y,b.y)]; let W=null;
+    for(const q of B){ if(q.dir===ax) continue; const [x0,y0,x1,y1]=q.r, i=[Math.max(x0,R_[0]),Math.max(y0,R_[1]),Math.min(x1,R_[2]),Math.min(y1,R_[3])]; if(i[2]-i[0]<3||i[3]-i[1]<3) continue;
+      W=W||out.filter(sd=>sd.ref&&(sd.ref.t==='ring'||(sd.ref.t==='wall'&&sd.ref.id===w.id&&sd.ref.k===k))); const cx=(i[0]+i[2])/2, cy=(i[1]+i[3])/2, at=z=>W.find(sd=>Math.min(...sd.pts.map(p=>p.zb))<z&&Math.max(...sd.pts.map(p=>p.zt))>z-0.01&&inS(sd,cx,cy)), s1=at(q.zb-2), s2=at(q.zb-14); if(!s1&&!s2) continue; if(s1&&s2&&s1.ref.t==='ring'&&s2.ref.t==='ring') continue;
+      const e=12.5, r=ax==='x'?[Math.max(R_[0],i[0]-e),R_[1],Math.min(R_[2],i[2]+e),R_[3]]:[R_[0],Math.max(R_[1],i[1]-e),R_[2],Math.min(R_[3],i[3]+e)]; carveWalls(out,{r,zb:q.zb-25,zt:q.zb});
+      out.push({pts:[[r[0],r[1]],[r[2],r[1]],[r[2],r[3]],[r[0],r[3]]].map(([x,y])=>({x,y,zb:q.zb-25,zt:q.zb})),mat:'sb',ref:{t:'wall',id:w.id,fi,k},wl:w.id+':'+k,noEdges:true,part:'ap'}); W=null; } })); }
+/* tragende Schicht und Vormauerschale unter einer Dachseite, gemessen ab Außenkante */
+function sideLay(r,sd){ const u=wallUnder(r,sd); if(!u.id||!u.L) return null; let a=0; const L=u.L.map((l,i)=>({m:l.m,a,b:(a+=l.t),k:u.rev?u.L.length-1-i:i})); let s=null; L.forEach(l=>{ if(['mw','sb','be','ho'].includes(l.m)&&l.b-l.a>=11&&(!s||l.b-l.a>=s.b-s.a)) s=l; }); const ii=L.findIndex(l=>INS.includes(l.m)), vb=ii>0?L.slice(0,ii).find(l=>l.m==='mw'):null; return {u,L,s,vb,w:S.floors[u.fi].walls.find(x=>x.id===u.id)}; }
+/* Standardausführung: Unterdeckung, waagerechte Untersicht, Pfetten auf Ringbalken, Wände bis unters Dach */
+function stdRoof(r){ if(r.form==='flach'){ if(holzDach(r)&&rbMode(r)==='aus') r.rb='um'; return; } const T=roofSides(r).filter(q=>q.kind==='t').map(q=>sideLay(r,q)).filter(Boolean), q=T[0], kl=!!(q&&q.vb); r.ab={...(r.ab||{}),kl:4,ud:kl?4:2.2,udm:kl?'hf':'up'}; r.us=true; r.usw=true; r.uswH=true; if(rbMode(r)==='aus') r.rb='um';
+  const pf={...PFD,...(r.pf||{}),on:true}; if(q&&q.s) pf.a=r2(q.s.b-3-num(pf.b)/2); r.pf=pf; if(r.form!=='walm'){ r.fpf={...FPD,...(r.fpf||{}),on:true}; if(r.form==='pult') r.fpf.a=''; }
+  const c=roofCalc(r); S.floors.forEach(f=>f.walls.forEach(w=>{ if(w.kind==='fund') return; const m={x:(w.x1+w.x2)/2,y:(w.y1+w.y2)/2}; if(m.x>=c.X0&&m.x<=c.X1&&m.y>=c.Y0&&m.y<=c.Y1&&f.elev+num(f.height)>=num(r.zT)-1&&f.elev<c.first) w.toRoof=true; })); }
+/* Schnitt: Ziegel einzeln und überdeckend statt als Band, ab 1:25 */
+function ziegelSVG(f,FA,s){ const p=f.p; if(p.length<4) return null; const lo=p[0][0]<p[1][0]?[p[0],p[1]]:[p[1],p[0]], dx=lo[1][0]-lo[0][0], dz=lo[1][1]-lo[0][1], l=Math.hypot(dx,dz); if(l<20||Math.abs(dz)<0.03*l) return null;
+  const up=dz>0?1:-1, A0=up>0?lo[0]:lo[1], u=[dx/l*up,dz/l*up], n=[-u[1]*up,u[0]*up], loc=q=>[(q[0]-A0[0])*u[0]+(q[1]-A0[1])*u[1],(q[0]-A0[0])*n[0]+(q[1]-A0[1])*n[1]], W=(a,m)=>[A0[0]+a*u[0]+m*n[0],A0[1]+a*u[1]+m*n[1]];
+  const B=FA.filter(q=>q.cut&&q.part==='la'&&q.ref&&f.ref&&q.ref.id===f.ref.id).map(q=>{ const a=q.p.map(loc); return {a0:Math.min(...a.map(v=>v[0])),n:Math.max(...a.map(v=>v[1]))}; }).filter(q=>q.a0>-2&&q.a0<l&&Math.abs(q.n)<1.5).sort((a,b)=>a.a0-b.a0); if(B.length<2) return null; let h='';
+  B.forEach((b,i)=>{ const t=b.a0+5.2, st=i?t-(B[i-1].a0+5.2)+4:t, a=Math.max(0,t-st), k=i?3.1:0.9, q=[W(a,k),W(a+0.4,k+1.6),W(t+0.6,1.8),W(t+0.6,-2.6),W(t+0.2,-2.6),W(t-0.2,0.2)]; h+=`<path d="M${q.map(([x,z])=>`${r2(x)},${r2(-z)}`).join('L')}Z" fill="#fff" stroke="#000" stroke-width="${0.45*s}" stroke-linejoin="round"/>`; }); return h; }
+/* ================= Regeldetails (Bibliothek): eigene, einstellbare Anschlussdetails ================= */
+const LIBD={
+ sockelW:{n:'Sockel mit WDVS',scale:10,P:[['ip','Innenputz',1.5],['mw','Mauerwerk',17.5],['d','WDVS-Dämmung',16],['ap','Putzsystem',1.5],['dp','Bodenplatte',20],['fb','Fundament Breite',50],['fh','Fundament Höhe',80],['fd','Fußbodendämmung',12],['es','Estrich',6],['bl','Bodenbelag',1.5],['ks','Kiesschicht',15],['gz','Gelände unter ±0,00',15],['pt','Perimeter unter Gelände',25]]},
+ sockelK:{n:'Sockel mit Verblendmauerwerk',scale:10,P:[['ip','Innenputz',1.5],['mw','Mauerwerk',17.5],['d','Kerndämmung',14],['fs','Fingerspalt',1],['vb','Verblender',11.5],['dp','Bodenplatte',20],['fb','Fundament Breite',65],['fh','Fundament Höhe',80],['fd','Fußbodendämmung',12],['es','Estrich',6],['bl','Bodenbelag',1.5],['ks','Kiesschicht',15],['gz','Gelände unter ±0,00',15]]},
+ traufeW:{n:'Traufe mit WDVS',scale:10,P:[['a','Dachneigung (°)',35],['ip','Innenputz',1.5],['mw','Mauerwerk',17.5],['d','WDVS-Dämmung',16],['ap','Putzsystem',1.5],['sh','Sparren Höhe',20],['ud','Unterdeckplatte',2.2],['kl','Konterlattung',4],['u','Dachüberstand',50],['pb','Fußpfette Breite',12],['ph','Fußpfette Höhe',12],['rh','Ringbalken Höhe',25]]},
+ traufeK:{n:'Traufe mit Verblendmauerwerk',scale:10,P:[['a','Dachneigung (°)',35],['ip','Innenputz',1.5],['mw','Mauerwerk',17.5],['d','Kerndämmung',14],['fs','Fingerspalt',1],['vb','Verblender',11.5],['sh','Sparren Höhe',20],['ud','Holzfaserdämmplatte',4],['kl','Konterlattung',4],['u','Dachüberstand',50],['pb','Fußpfette Breite',12],['ph','Fußpfette Höhe',12],['rh','Ringbalken Höhe',25]]},
+ attika:{n:'Attika mit WDVS',scale:10,mir:true,P:[['mw','Mauerwerk',17.5],['d','WDVS-Dämmung',20],['ap','Putz',1],['dd','Stahlbetondecke',25],['h1','Hartdämmung',10],['h2','Gefälledämmung (am Rand)',8],['gf','Gefälle (%)',2],['ah','Attika über Rohdecke',28],['ho','Hartdämmung auf Attika',6],['sz','Sturz Höhe',12.5]]},
+ balkon:{n:'Balkonanschluss, barrierefrei',scale:10,P:[['ip','Innenputz',1.5],['mw','Mauerwerk',17.5],['d','WDVS-Dämmung',14],['ap','Putzsystem',2],['dd','Stahlbetondecke',20],['bt','Balkontiefe',120],['gf','Balkongefälle (%)',2],['fd','Fußbodendämmung',10],['es','Estrich',6],['bl','Bodenbelag',1.5]]}
+};
+const libP=dt=>{ const o={}; for(const [k,,v] of LIBD[dt.lib].P) o[k]=dt.p&&dt.p[k]!=null&&dt.p[k]!==''?num(dt.p[k]):v; return o; };
+/* Abdichtung: im Detail schwarz-weißes Band, in kleinen Maßstäben kräftige Linie */
+function sealSVG(pts,s,mm=0.9){ const d='M'+pts.map(([x,z])=>`${r2(x)},${r2(-z)}`).join('L'); return s>2.5?`<path d="${d}" fill="none" stroke="#000" style="stroke-width:${r2(0.5*s)}" stroke-linejoin="round"/>`:`<path d="${d}" fill="none" stroke="#000" style="stroke-width:${r2(mm*s)}" stroke-linejoin="round" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#fff" style="stroke-width:${r2(mm*0.5*s)}" stroke-dasharray="${2*s},${1.6*s}" stroke-linejoin="round"/>`; }
+/* Kies: runde Körner in einem Rechteck */
+const KIESC=new Map();
+function kiesSVG(x0,x1,z0,z1,s,fill=true){ const W=x1-x0, H=z1-z0; if(W<0.5||H<0.5) return ''; const key=[x0,x1,z0,z1,s].map(r2).join(); let d=KIESC.get(key);
+  if(d==null){ d=''; const f=Math.max(1,s*0.55), r1=Math.min(2.5*f,H*0.3,W*0.4), r0=Math.min(0.95*f,r1), rnd=rngOf(x0,z0,W,H), c=2*r1, G=new Map(), L=[], N=Math.min(60000,Math.round(W*H/(r0*r0)*3)), near=(x,y,r)=>{ const a=Math.floor(x/c), b=Math.floor(y/c); for(let i=a-1;i<=a+1;i++) for(let j=b-1;j<=b+1;j++) for(const q of G.get(i+','+j)||[]) if(Math.hypot(q[0]-x,q[1]-y)<(q[2]+r)*0.97) return true; return false; };
+    for(let i=0;i<N;i++){ const t=i/N, r=r1-(r1-r0)*Math.min(1,t*2.2)*(0.6+0.4*rnd()), x=r+rnd()*(W-2*r), y=r+rnd()*(H-2*r); if(near(x,y,r)) continue; const q=[x,y,r], k=Math.floor(x/c)+','+Math.floor(y/c); (G.get(k)||G.set(k,[]).get(k)).push(q); L.push(q); }
+    for(const [x,y,r] of L){ const n=7, a0=rnd()*6.28, P_=[]; for(let i=0;i<n;i++){ const a=a0+i*6.283/n, q=r*(0.86+0.24*rnd()); P_.push([x0+x+q*Math.cos(a),-(z0+y)+q*Math.sin(a)*0.92]); } const M=P_.map((a,i)=>{ const b=P_[(i+1)%n]; return [(a[0]+b[0])/2,(a[1]+b[1])/2]; }); d+=`M${r2(M[n-1][0])},${r2(M[n-1][1])}`+P_.map((a,i)=>`Q${r2(a[0])},${r2(a[1])} ${r2(M[i][0])},${r2(M[i][1])}`).join('')+'Z'; }
+    if(KIESC.size>60) KIESC.clear(); KIESC.set(key,d); }
+  return (fill?`<rect x="${r2(x0)}" y="${r2(-z1)}" width="${r2(W)}" height="${r2(H)}" fill="#fff"/>`:'')+`<path d="${d}" fill="none" stroke="#000" stroke-width="${0.18*s}"/>`; }
+/* Zeichenhilfe: x nach rechts, z nach oben, alles in cm. mir spiegelt links/rechts */
+function libKit(dt,pre,s){ const mir=!!(dt.mir!=null?dt.mir:LIBD[dt.lib].mir), X=x=>mir?-x:x, Q=p=>p.map(([x,z])=>[X(x),z]), K={h:'',L:[],top:'',pts:[],mir,s};
+  const D=(p,c=true)=>'M'+p.map(([x,z])=>`${r2(x)},${r2(-z)}`).join('L')+(c?'Z':'');
+  K.poly=(mat,pp,o={})=>{ const p=Q(pp); if(p.length<3) return; if(!o.nopt) K.pts.push(...p); const d=D(p), pat=o.pat||FILLPAT[mat], thk=faceT(p), cw=o.w!=null?o.w:thk<0.5*s?0.18:thk<1.8*s?0.35:['mw','sb','be','ho'].includes(mat)?0.7:0.35;
+    K.h+=`<path d="${d}" fill="${o.fill||'#fff'}"/>`+(pat?`<path d="${d}" fill="url(#${pre}${pat})"/>`:'')+(['dw','dh','pe','hf'].includes(mat)&&thk>0.8*s?loopsFace(p,mat==='hf'?'dw':mat):'')+(mat==='ho'?holzFill(p):'')+(o.nl?'':`<path d="${d}" fill="none" stroke="#000" stroke-width="${cw*s}" stroke-linejoin="round"/>`); };
+  K.rect=(mat,x0,x1,z0,z1,o)=>{ if(x1-x0>0.01&&z1-z0>0.01) K.poly(mat,[[x0,z0],[x1,z0],[x1,z1],[x0,z1]],o); };
+  K.line=(pp,w=0.25,dash='')=>{ K.h+=`<path d="${D(Q(pp),false)}" fill="none" stroke="#000" stroke-width="${w*s}" stroke-linejoin="round" ${dash?`stroke-dasharray="${dash.map(v=>v*s).join(',')}"`:''}/>`; };
+  K.steel=(pp,w=0.6)=>K.line(pp,w); K.foil=pp=>K.line(pp,0.4,[1.8,0.7]); K.seal=(pp,mm)=>{ K.h+=sealSVG(Q(pp),s,mm); };
+  K.arc=(cx,cz,r,w=0.35)=>{ const n=16,p=[]; for(let i=0;i<=n;i++){ const t=Math.PI+Math.PI*i/n; p.push([cx+r*Math.cos(t),cz+r*Math.sin(t)]); } K.line(p,w); };
+  // Mauerwerk: Schichten mit Lagerfugen; zs = Höhen der Fugenmitten
+  K.wall=(x0,x1,z0,z1,step,org,o={})=>{ const js=[]; for(let n=Math.ceil((z0-org)/step-1e-6);org+n*step<z1-(o.topAt?0.6:Math.min(6,step*0.5));n++){ const z=org+n*step; if(z>z0+1.5) js.push(z); } let a=z0; const f=o.f||1; K.rect('mw',x0+0.3,x1-0.3,z0,z1,{nl:true,pat:'none'}); K.line([[x0+0.4,z0],[x0+0.4,z1]],0.13); K.line([[x1-0.4,z0],[x1-0.4,z1]],0.13);
+    for(const z of [...js,null]){ const b=z==null?z1:z-f/2; if(o.skip&&o.skip(a,b)){} else if(o.topAt&&z==null) K.poly('mw',[[x0,a],[x1,a],[x1,o.topAt(x1)],[x0,o.topAt(x0)]],{w:0.35,pat:step<12?'vb':'mw'}); else if(b-a>0.3) K.rect('mw',x0,x1,a,b,{w:0.35,pat:step<12?'vb':'mw'}); if(z!=null) a=z+f/2; } return js; };
+  K.kies=(x0,x1,z0,z1)=>{ const a=X(x0),b=X(x1); K.pts.push([a,z0],[b,z1]); K.h+=kiesSVG(Math.min(a,b),Math.max(a,b),z0,z1,s); };
+  K.erd=(x0,x1,z1,t=22)=>{ const a=Math.min(X(x0),X(x1)), b=Math.max(X(x0),X(x1)); K.pts.push([a,z1],[b,z1-t]); if(b-a>0.5) K.h+=`<rect x="${r2(a)}" y="${r2(-z1)}" width="${r2(b-a)}" height="${r2(t)}" fill="url(#${pre}erd)"/>`; };
+  K.kote=(x,z,t,roh)=>{ const x_=X(x); K.top+=`<path d="M${r2(x_-1.5*s)},${r2(-z+(roh?2.1:-2.1)*s)}h${3*s}L${r2(x_)},${r2(-z)}Z" fill="${roh?'#000':'#fff'}" stroke="#000" stroke-width="${0.25*s}"/><path d="M${r2(x_-6*s)},${r2(-z)}h${r2(12*s)}" stroke="#000" stroke-width="${0.18*s}"/>`+LB('det:'+dt.id+'|kt'+t,textBlock({x:x_+2.4*s,y:-z+(roh?0.8:-0.8)*s},0,[esc(t)],2.2,{anchor:'start',valign:roh?'below':'above'})); };
+  K.fall=(x,z,t,dir)=>{ const x0=X(x)-(mir?-1:1)*dir*5*s, x1=X(x)+(mir?-1:1)*dir*5*s, q=x1>x0?1:-1; K.top+=`<path d="M${r2(x0)},${r2(-z)}H${r2(x1)}m${r2(-1.6*s*q)},${r2(-0.7*s)}l${r2(1.6*s*q)},${r2(0.7*s)}l${r2(-1.6*s*q)},${r2(0.7*s)}" fill="none" stroke="#000" stroke-width="${0.25*s}"/>`+LB('det:'+dt.id+'|gf'+Math.round(x),textBlock({x:X(x),y:-z-0.8*s},0,[esc(t)],2.2,{valign:'above'})); };
+  // Hinweis: Punkt am Bauteil, Seite -1 (außen) / +1 (innen)
+  K.lead=(t,x,z,side,o={})=>K.L.push({t,x:X(x),z,side:mir?-side:side,...o});
+  K.dimH=(id,xs,z)=>{ if(dt.dims===false) return; const p=[...new Set(xs.map(x=>r2(X(x))))].sort((a,b)=>a-b); K.top+=dimSVG({id:'det:'+dt.id+'|'+id,pts:p.map(x=>({x,y:-z})),a:0,c:-z+6*s,size:2}); K.dimz=Math.min(K.dimz??1e9,z-10*s); };
+  K.dimV=(id,zs,x,off)=>{ if(dt.dims===false) return; const x_=X(x), p=[...new Set(zs.map(r2))].sort((a,b)=>b-a); K.top+=dimSVG({id:'det:'+dt.id+'|'+id,pts:p.map(z=>({x:x_,y:-z})),a:Math.PI/2,c:-(x_+(mir?-1:1)*off),size:2}); };
+  return K; }
+const LIBF={
+ boden(K,p,x0,R){ const z1=p.fd, z2=z1+p.es, z3=z2+p.bl; K.rect('dw',x0,x0+1,0,z3,{nl:false}); K.rect('dw',x0+1,R,0,z1); K.line([[x0+1,z1],[R,z1]],0.35,[1.8,0.7]); K.rect('ze',x0+1,R,z1,z2,{pat:'be',w:0.35}); K.rect('fl',x0+1,R,z2,z3,{pat:'none',w:0.35}); K.rect('ho',x0,x0+1.5,z3,z3+6); return z3; },
+ sockelW(K,p){ const H=90, R=p.mw+p.ip+70, zF=-p.dp-p.fh, zG=-p.gz, zO=zG-p.pt, xa=-p.d-p.ap, zP=25, kx=xa-40;
+  K.erd(kx-40,0,zG,zG-zF+12); K.erd(-1,R,-p.dp-p.ks,-p.dp-p.ks-zF+12);
+  K.kies(p.fb,R,-p.dp-p.ks,-p.dp); K.line([[p.fb,-p.dp-p.ks],[R,-p.dp-p.ks]],0.35);
+  K.rect('be',0,p.fb,zF,-p.dp); K.rect('sb',0,R,-p.dp,0);
+  K.poly('pe',[[-p.d,zO],[0,zO-p.d],[0,zP],[-p.d,zP]]); K.rect('dw',-p.d,0,zP,H);
+  K.poly('pu',[[xa,zO-p.ap*0.4],[-p.d,zO],[-p.d,H],[xa,H]]); K.poly('pu',[[xa,zO-p.ap*0.4],[-p.d,zO],[0,zO-p.d],[0,zO-p.d-p.ap*1.3]]); K.line([[xa+p.ap/2,H],[xa+p.ap/2,zO]],0.25,[1.6,0.7]);
+  K.wall(0,p.mw,0,H,25,0); K.line([[1,12.5],[p.mw-1,12.5]],0.18); K.rect('pu',p.mw,p.mw+p.ip,0,H); const z3=LIBF.boden(K,p,p.mw+p.ip,R);
+  K.kies(kx,xa,zG-28,zG); K.line([[kx,zG-28],[xa,zG-28]],0.25); K.rect('be',kx-6,kx,zG-38,zG+2); K.line([[kx-40,zG],[kx-6,zG]],0.7);
+  K.seal([[0,0],[R,0]]); K.seal([[0,zP],[0,zO-p.d-18]]); K.seal([[xa-0.3,zG+6],[xa-0.3,zO-p.ap*0.4],[-0.6,zO-p.d-p.ap*1.6]]);
+  for(const z of [37.5,62.5]){ K.steel([[-p.d,z],[6,z]]); K.steel([[-p.d,z-3],[-p.d,z+3]],0.8); }
+  K.lead('Oberputz',xa+0.3,84,-1); K.lead('WDVS-Dämmplatte',-p.d*0.6,70,-1); K.lead('Armierung mit Gewebe',xa+p.ap/2,52,-1); K.lead('Putz bis unter Gelände geführt',xa+0.4,14,-1); K.lead('Kiesstreifen',kx+18,zG-14,-1); K.lead('Dichtungsschlämme',xa-0.3,zG-18,-1); K.lead('Perimeterdämmung,\nunten 45° abgeschrägt',-p.d*0.45,zO-2,-1);
+  K.lead('Mauerwerk',p.mw*0.6,84,1); K.lead('Dämmstoffdübel',4,62.5,1); K.lead('Innenputz',p.mw+p.ip/2,45,1); K.lead('Estrich auf Dämmung',R-22,p.fd+p.es/2,1); K.lead('Stahlbeton-Bodenplatte',R-14,-p.dp/2,1); K.lead('Kiesschicht',R-10,-p.dp-p.ks/2,1); K.lead('Abdichtung',0,-p.dp-12,1,{z2:-p.dp-34}); K.lead('Streifenfundament (Frostschürze)',p.fb*0.6,zF+18,1);
+  K.dimH('u',[xa,-p.d,0,p.mw,p.mw+p.ip],zF-14); K.dimV('v',[z3,0,-p.dp,zF],R,6*K.s); },
+ sockelK(K,p){ const H=90, R=p.mw+p.ip+70, xi=-p.d-p.fs, xa=xi-p.vb, zB=-p.dp, zF=zB-p.fh, zG=-p.gz, kx=xa-40, st=25/3, xf=xa+p.fb, zK=Math.ceil((zG+15)/st-1e-6)*st, zI=Math.max(25,Math.ceil((zK+12)/12.5)*12.5), zS=zK+p.d*0.8;
+  K.erd(kx-40,xa+1,zG,zG-zF+12); K.erd(xa,R,zB-p.ks,zB-p.ks-zF+12); K.kies(xf,R,zB-p.ks,zB); K.line([[xf,zB-p.ks],[R,zB-p.ks]],0.35);
+  K.rect('be',xa,xf,zF,zB); K.rect('sb',0,R,zB,0);
+  K.poly('pe',[[-p.d,zB],[0,zB],[0,zS],[-p.d,zK]]); K.poly('dw',[[-p.d,zK],[0,zS],[0,H],[-p.d,H]]);
+  if(p.fs>0){ K.rect('pu',xi,-p.d,zB,zK,{w:0.18}); K.line([[xi,zK],[xi,H]],0.25); }
+  K.wall(xa,xi,zB,H,st,0,{skip:(a,b)=>a>zK-0.1&&a<zK+2}); K.h+=''; K.line([[xa,zK+0.5],[xa,zK+st-0.5]],0.25); K.line([[xi,zK+0.5],[xi,zK+st-0.5]],0.25); K.line([[xi-2,zK+st/2],[xa+2,zK+st/2]],0.35); K.line([[xa+4,zK+st/2+1.4],[xa+2,zK+st/2],[xa+4,zK+st/2-1.4]],0.35);
+  K.wall(0,p.mw,0,H,25,0); K.line([[1,12.5],[p.mw-1,12.5]],0.18); K.rect('pu',p.mw,p.mw+p.ip,0,H); const z3=LIBF.boden(K,p,p.mw+p.ip,R);
+  K.kies(kx,xa,zG-28,zG); K.line([[kx,zG-28],[xa,zG-28]],0.25); K.rect('be',kx-6,kx,zG-38,zG+2); K.line([[kx-40,zG],[kx-6,zG]],0.7);
+  K.seal([[0,0],[R,0]]); K.seal([[-6,zB+0.4],[0,zB+0.4],[0,zI-7]]); K.seal([[xa-1.2,zK],[-p.d,zK],[-1.6,zS],[-1.6,zI],[7,zI]]);
+  for(const z of [50,75]){ K.steel([[xa+4,z],[11,z]]); K.steel([[11,z],[11,z+1.6]]); K.steel([[xa+4,z],[xa+4,z+1.6]]); K.steel([[-p.d-p.fs/2,z-2.4],[-p.d-p.fs/2,z+2.4]],0.35); }
+  K.lead('Verblendmauerwerk',xa+p.vb*0.45,79,-1); if(p.fs>0) K.lead('Fingerspalt',xi+p.fs/2,60,-1); K.lead('Offene Stoßfuge',xa+p.vb*0.6,zK+st/2+1,-1,{z2:zK+30}); K.lead('Z-Sperre',xa+1.5,zK,-1,{z2:zK+12}); K.lead('Kiesstreifen',kx+18,zG-14,-1); K.lead('Perimeterdämmung',-p.d*0.5,zB+5,-1,{z2:zB-32});
+  K.lead('Kerndämmung',-p.d*0.45,87,1); K.lead('Mauerwerk',p.mw*0.6,68,1); K.lead('Drahtanker',11,50,1); K.lead('Innenputz',p.mw+p.ip/2,38,1); K.lead('Estrich auf Dämmung',R-22,p.fd+p.es/2,1); K.lead('Stahlbeton-Bodenplatte',R-14,-p.dp/2,1); K.lead('Kiesschicht',R-8,zB-p.ks/2,1); K.lead('Abdichtung',0,zB+3,1,{z2:zB-34}); K.lead('Streifenfundament',xa+p.fb*0.7,zF+18,1);
+  K.dimH('u',[xa,xi,-p.d,0,p.mw,p.mw+p.ip],zF-14); K.dimV('v',[z3,0,zB,zF],R,6*K.s); },
+ traufe(K,p,kl){ const ta=Math.tan(p.a*Math.PI/180), cs=Math.cos(p.a*Math.PI/180), sn=Math.sin(p.a*Math.PI/180), xp1=p.mw-3, xp0=xp1-p.pb, zS=x=>-3+ta*(x-xp0), O=(x,n)=>zS(x)+n/cs, xd=-p.d, xi=kl?xd-p.fs:xd, xa=kl?xi-p.vb:xd-p.ap, xe=xa-p.u, R=p.mw+p.ip+72;
+  const zR=-p.ph, zW=zR-p.rh, zb=zW-75, nU=p.sh+p.ud, nK=nU+p.kl, nL=nK+3, band=(mat,x0,x1,n0,n1,o)=>K.poly(mat,[[x0,O(x0,n0)],[x1,O(x1,n0)],[x1,O(x1,n1)],[x0,O(x0,n1)]],o), A=(a,n)=>[xe+a*cs-n*sn,O(xe,0)+a*sn+n*cs], xw=kl?xa:xd, Ls=(R-xe)/cs;
+  // Wand
+  K.poly('dw',[[xd,zb],[0,zb],[0,zR],[xp0,zR],[xp0,zS(xp0)],[xd,zS(xd)]]);
+  if(kl){ const top=x=>O(x,p.sh)-1; K.line([[xi,zb],[xi,zS(xi)]],0.25); K.wall(xa,xi,zb,Math.min(top(xa),top(xi)),25/3,zW,{topAt:top}); }
+  else { K.poly('pu',[[xa,zb],[xd,zb],[xd,zS(xe)+2],[xa,zS(xe)+2]]); K.line([[xa+p.ap/2,zb],[xa+p.ap/2,zS(xe)]],0.25,[1.6,0.7]); }
+  K.wall(0,p.mw,zb,zW,25,zW); K.rect('sb',0,p.mw,zW,zR); K.rect('pu',p.mw,p.mw+p.ip,zb,zS(p.mw)-1);
+  // Dach
+  if(kl) band('ho',xe,xa,0,p.sh); else band('ho',xe,xd,0,p.sh);
+  band('dw',xd,R,0,p.sh); K.rect('dw',xp1,p.mw,zR,zS(xp1)); K.rect('ho',xp0,xp1,zR,0,{w:0.7});
+  band(kl?'hf':'ho',xe,R,p.sh,nU,{w:0.35}); band('ho',xe,R,nU,nK,{w:0.35}); K.seal([[xe-2,O(xe-2,nU)],[R,O(R,nU)]],0.7);
+  // Latten und Ziegel
+  const e=33; for(let a=2;a<Ls+30;a+=e){ const q=[A(a,nK),A(a+5,nK),A(a+5,nL),A(a,nL)]; if(q[1][0]<R) K.poly('ho',q,{w:0.35}); }
+  const cut=[]; for(let a=2;a<Ls+30;a+=e){ const u=a+5.2, lo=a-e-4, q=[A(lo,nL+3.4),A(lo+0.4,nL+5),A(u+0.6,nL+1.8),A(u+0.6,nL-2.6),A(u-0.6+0.8,nL-2.6),A(u-0.2,nL+0.2)]; if(a===2){ q[0]=A(-7,nL+0.9); q[1]=A(-6.8,nL+2.5); } if(q.every(c=>c[0]<R)) K.poly('zi',q,{fill:'#fff',w:0.5,pat:'none'}); }
+  // Innenausbau
+  K.foil([[R,O(R,-0.3)],[p.mw,O(p.mw,-0.3)],[p.mw,zR-14]]); for(let a=(p.mw+8-xe)/cs;a<Ls;a+=40) if(xe+(a+5)*cs<R) K.poly('ho',[A(a,-0.6),A(a+5,-0.6),A(a+5,-3),A(a,-3)],{w:0.35}); band('gk',p.mw+p.ip,R,-4.3,-3);
+  // Traufe
+  const zu=O(xe,0)-2.4, xk=xe-2.4; K.rect('ho',xk,xe,zu-2,O(xe,p.sh),{w:0.35}); K.rect('ho',xe,xa-(kl?1.5:0),zu-2,zu,{w:0.35}); if(kl){ K.rect('ho',xe,xa-1.5,zu,zu+4,{w:0.35}); const xh=xa-9; K.rect('ho',xh,xh+4,zu+4,O(xh,0)+5,{w:0.35}); } else K.rect('ho',xa-5,xa-0.2,zu,zu+4,{w:0.35});
+  const rc=xk-8.5, rz=O(xe,nU)-1; K.arc(rc,rz,7.5,0.7); K.line([[rc-7.5,rz],[rc-8.6,rz+1],[rc-7.6,rz+1.6]],0.5); K.line([[rc+7.5,rz],[rc+7.5,rz+2.5],[xe+9,O(xe+9,nU)+0.8]],0.5); K.line([[xk-0.6,O(xe,p.sh)-6],[xk-0.6,O(xe,nU)-0.6],[xe+6,O(xe+6,nU)]],0.5);
+  // Verbindungsmittel
+  const xm=(xp0+xp1)/2+2; K.steel([[xm,1],[xm,zR-18]],0.7); K.steel([[xm-1.6,0.6],[xm+1.6,0.6]],0.9);
+  if(kl){ for(const z of [zW-25]){ K.steel([[xa+4,z],[11,z]]); K.steel([[11,z],[11,z+1.6]]); K.steel([[xa+4,z],[xa+4,z+1.6]]); K.steel([[xi+p.fs/2,z-2.4],[xi+p.fs/2,z+2.4]],0.35); } } else for(const z of [zW-12.5,zW-37.5]){ K.steel([[xd,z],[6,z]]); K.steel([[xd,z-3],[xd,z+3]],0.8); }
+  const xx=t=>xe+t*(R-xe); K.lead('Dachziegel',A(Ls*0.62,nL+3)[0],A(Ls*0.62,nL+3)[1],-1); { let a=2+e*2; K.lead('Traglattung',...A(a+2.5,nK+1.5),-1); } K.lead('Konterlattung',xx(0.38),O(xx(0.38),nU+p.kl/2),-1); K.lead('Unterdeckbahn',xx(0.3),O(xx(0.3),nU),-1); K.lead(kl?'Holzfaserdämmplatte':'Unterdeckplatte',xx(0.22),O(xx(0.22),p.sh+p.ud/2),-1); K.lead('Dachrinne',rc-3,rz-6.8,-1); K.lead('Sparren',xe+p.u*0.45,O(xe+p.u*0.45,p.sh*0.45),-1,{z2:rz-22}); K.lead('Traufuntersicht',xe+p.u*0.5,zu-1,-1);
+  if(kl){ K.lead('Verblendmauerwerk',xa+4,zW-32,-1); K.lead('Kerndämmung',xd+p.d*0.4,zW-56,-1); } else { K.lead('Putzsystem',xa+0.4,zW-26,-1); K.lead('WDVS-Dämmplatte',xd+p.d*0.4,zW-56,-1); }
+  K.lead('Zwischensparrendämmung',R-22,O(R-22,p.sh*0.4),1); K.lead('Gipskarton auf Lattung',R-9,O(R-9,-3.6),1); K.lead('Dampfbremse',p.mw+3,O(p.mw+3,-0.3),1); K.lead('Fußpfette',xp1-2.5,zR+p.ph*0.35,1); K.lead('Ringbalken',p.mw*0.8,zR-p.rh*0.6,1); K.lead('Mauerwerk',p.mw*0.6,zW-18,1); K.lead(kl?'Drahtanker':'Dämmstoffdübel',kl?11:5,kl?zW-25:zW-37.5,1); K.lead('Innenputz',p.mw+p.ip/2,zW-58,1);
+  K.dimH('u',kl?[xa,xi,xd,0,p.mw,p.mw+p.ip]:[xa,xd,0,p.mw,p.mw+p.ip],zb-1); },
+ traufeW(K,p){ LIBF.traufe(K,p,false); }, traufeK(K,p){ LIBF.traufe(K,p,true); },
+ attika(K,p){ const R=p.mw+85, xa=-p.d-p.ap, uD=10, xu=p.mw+uD, zA=p.h1+p.h2, zT=Math.max(p.ah,zA+6), top=x=>zA+(x-xu)*p.gf/100, zO=zT+p.ho, zU=-p.dd, zL=zU-62.5, zS=zL-p.sz, zJ=zS-33, zb=zS-70, q=x=>zO+2+(p.mw+uD+2.5-x)*0.015;
+  K.rect('dw',-p.d,0,zS,zT); K.wall(0,p.mw,0,zT,25,0); K.rect('sb',0,R,zU,0); K.wall(0,p.mw,zL,zU,25,zU); K.rect('sb',0,p.mw,zS,zL);
+  K.rect('dh',p.mw,R,0,p.h1); K.poly('dh',[[p.mw,p.h1],[R,p.h1],[R,top(R)],[xu,zA],[p.mw,zA]]); K.rect('dw',p.mw,xu,zA,zT); K.rect('dh',-p.d,xu,zT,zO);
+  // Jalousiekasten, Fenster
+  K.rect('lu',-p.d,0,zJ,zS,{pat:'none',fill:'#fff'}); K.rect('dh',-p.d,-p.d+3,zJ,zS,{w:0.35}); K.rect('dh',-3,0,zJ,zS,{w:0.35}); for(let i=0;i<5;i++){ const z=zS-6-i*6, c=[]; for(let j=0;j<=8;j++){ const t=j/8; c.push([-p.d+4.5+(p.d-9)*t,z+2.4*Math.sin(Math.PI*t)]); } K.line(c,0.35); }
+  K.rect('dh',0,9,zS-29,zS,{w:0.5}); K.rect('ho',0,9,zS-38,zS-29,{w:0.5}); K.line([[0,zS-38],[0,zb]],0.35); K.line([[9,zS-38],[9,zb]],0.35); K.line([[4,zS-38],[4,zb]],0.25); K.line([[5,zS-38],[5,zb]],0.25); K.line([[p.mw,zS],[p.mw,zb]],0.25); K.line([[xa,zJ-2.5],[xa,zb]],0.25);
+  K.rect('gk',9,R,zS-19,zS-17.5,{w:0.35}); K.poly('pu',[[xa,zJ-2.5],[-p.d+5,zJ-2.5],[-p.d+5,zJ],[-p.d,zJ],[-p.d,zO],[xa,zO]]);
+  // Abdichtung und Blech
+  K.seal([[R,0.4],[p.mw+0.4,0.4],[p.mw+0.4,zT+0.3],[-p.d,zT+0.3]]); K.seal([[R,top(R)+0.4],[xu+0.4,zA+0.4],[xu+0.4,zO+0.4],[xa,zO+0.4]]);
+  const bi=xu+2.8, bo=xa-3.5; K.steel([[bi,zO-8],[bi,q(bi)],[bo,q(bo)],[bo,q(bo)-7.2],[bo-0.9,q(bo)-8]],0.7);
+  K.lead('Attikablech',bo,q(bo)-5,-1); K.lead('Hartdämmung '+fmtN(p.ho)+' cm',-p.d*0.4,zT+p.ho/2,-1); K.lead('Gefälledämmung '+fmtN(p.h2)+' cm',p.mw+5,p.h1+p.h2*0.5,-1); K.lead('Hartdämmung '+fmtN(p.h1)+' cm',p.mw+11,p.h1*0.5,-1); K.lead('Dampfsperre',p.mw+4,0.4,-1); K.lead('Stahlbetondecke '+fmtN(p.dd)+' cm',p.mw*0.4,-p.dd*0.5,-1); K.lead('Dämmung '+fmtN(p.d)+' cm',-p.d*0.5,zU-12,-1); K.lead('Mauerwerk',p.mw*0.5,zU-28,-1); K.lead('Putz '+fmtN(p.ap)+' cm',xa+p.ap/2,zU-42,-1); K.lead('Stahlbetonsturz\n(nach Statik)',p.mw*0.5,zS+p.sz/2,-1); K.lead('Jalousie',-p.d/2,zS-10,-1); K.lead('Abgehängte Decke',p.mw+18,zS-18.2,-1); K.lead('Blindpaneel',4.5,zS-22,-1); K.lead('Fenster',4.5,zb+8,-1); K.lead('Abdichtung',R-24,top(R-24)+0.4,1,{z2:zO+10});
+  K.fall(R-30,top(R)+9,fmtN(p.gf)+' %',-1); K.fall(-p.d*0.3,q(-p.d)+5,'1,5 %',1); K.kote(R-14,zU,'UK Decke',true); K.kote(xa-26,q(bo),'OK Attika',false);
+  K.dimV('v',[q(bi),zA],bi,3*K.s); K.dimH('u',[xa,-p.d,0,p.mw],zb-1); },
+ balkon(K,p){ const zF=p.fd+p.es+p.bl, R=p.mw+p.ip+62, xi=-p.d, xa=xi-p.bt, bo=x=>-2+(x-xi)*p.gf/100, zU=-p.dd, zb=zU-75, w0=-p.d*0.5-4.5, w1=w0+9;
+  K.rect('dw',xi,0,zb,zU); K.poly('pu',[[xi-p.ap,zb],[xi,zb],[xi,zU],[xi-p.ap,zU]]); K.wall(0,p.mw,zb,zU,25,zU); K.rect('pu',p.mw,p.mw+p.ip,zb,zU-1.5); K.rect('pu',p.mw,R,zU-1.5,zU,{w:0.25});
+  K.rect('sb',0,R,zU,0); const tk=xa+6; K.poly('sb',[[xa,zU],[tk-1.5,zU],[tk-1.5,zU+1.8],[tk+1.5,zU+1.8],[tk+1.5,zU],[xi,zU],[xi,bo(xi)],[xa,bo(xa)]]);
+  // tragendes Wärmedämmelement
+  K.rect('dw',xi,0,zU,0); K.rect('be',xi,0,zU+2.5,zU+6.5,{pat:'sb',w:0.35}); K.steel([[xi-58,-5],[56,-5]],0.7); K.steel([[xi-34,zU+4.5],[xi-1,zU+4.5],[1.5,-6.5],[36,-6.5]],0.6);
+  // Fenstertür
+  K.rect('dh',w0,w1,0,zF-1.5,{w:0.5}); K.rect('ku',w0-1,w1,zF-1.5,zF+1,{pat:'sb',w:0.35}); K.rect('ho',w0,w1,zF+1,zF+11,{w:0.7}); const zt=zF+95; for(const x of [w0+1.2,w0+2.4,w0+4,w0+5.2,w0+6.8,w0+7.8]) K.line([[x,zF+11],[x,zt]],0.25);
+  // Boden innen
+  const x2=w1+1; K.rect('dw',w1,x2,0,zF,{w:0.18}); K.rect('dw',x2,R,0,p.fd); K.line([[x2,p.fd],[R,p.fd]],0.35,[1.8,0.7]); K.rect('ze',x2,R,p.fd,p.fd+p.es,{pat:'be',w:0.35}); K.rect('fl',x2,R,p.fd+p.es,zF,{pat:'none',w:0.35}); K.seal([[w1+0.3,zF-2],[w1+0.3,0.5],[w1+26,0.5]],0.7); K.steel([[w1-6,1.4],[w1+16,1.4]],0.7); K.steel([[w1+11,2.4],[w1+11,-9]],0.7);
+  // Belag, Rinne
+  const xr1=w0-1, xr0=xr1-15, th=4, el=(xr0-1-xa)/Math.max(1,Math.round((xr0-1-xa)/40)); for(let x=xa;x<xr0-2;x+=el){ K.rect('be',x+0.3,x+el-0.3,zF-th,zF,{pat:'pu',w:0.35}); }
+  for(let x=xa+3;x<xr0-1;x+=Math.max(8,el-1.5)){ const z0=bo(x)+1, z1=zF-th; K.rect('ku',x-3,x+3,z0,z0+0.8,{pat:'none',w:0.25}); K.rect('ku',x-1.6,x+1.6,z0+0.8,z1-0.8,{pat:'none',w:0.25}); K.rect('ku',x-3,x+3,z1-0.8,z1,{pat:'none',w:0.25}); }
+  K.line([[xr0,zF],[xr0,bo(xr0)+1]],0.35,[1.2,0.6]); K.line([[xr0,zF-0.2],[xr1,zF-0.2]],0.5); for(let x=xr0+1.5;x<xr1;x+=2) K.line([[x,zF-0.2],[x,zF-2.2]],0.25); K.line([[xr1-0.5,zF],[xr1-0.5,bo(xi)+3]],0.35);
+  K.seal([[xa-0.5,bo(xa)+0.4],[xi-3,bo(xi)+0.4],[w0-0.3,bo(xi)+3.4],[w0-0.3,zF-1]]);
+  // Rand, Geländer
+  K.steel([[xa+7,bo(xa)+1],[xa-0.6,bo(xa)+1],[xa-0.6,bo(xa)-3],[xa-1.4,bo(xa)-3.8]],0.5); const xk=xa-12; K.steel([[xa-0.8,bo(xa)-11],[xk,bo(xa)-11],[xk,bo(xa)-2]],0.6); const g=xk-5; K.rect('me',g,g+4,zU-1,zF+90,{pat:'none',w:0.6}); K.rect('me',g-2,g+6,zF+90,zF+94,{pat:'none',w:0.6}); K.steel([[g-1,zU+4],[xa+16,zU+4]],0.7); K.steel([[g-1,zU+2],[g-1,zU+6]],0.8);
+  K.lead('Geländer',g+2,zF+62,-1); K.lead('Entwässerungsrinne mit Rost',(xr0+xr1)/2,zF,-1,{z2:zF+48}); K.lead('Barrierefreie Schwelle',w0+1,zF,-1,{z2:zF+34}); K.lead('Belag auf Stelzlagern',xa+el*0.6,zF-1,-1,{z2:zF+20}); K.lead('Balkonrinne',xk+5,bo(xa)-10,-1,{z2:zF+6}); K.lead('Randprofil mit Tropfkante',xa-0.6,bo(xa)-1.5,-1,{z2:-8}); K.lead('Balkonplatte mit Gefälle',xa+p.bt*0.3,-p.dd*0.6,-1,{z2:zU-10}); K.lead('Abdichtung',xa+p.bt*0.5,bo(xa+p.bt*0.5)+0.4,-1,{z2:zU-22}); K.lead('Tragendes Wärmedämmelement',xi+p.d*0.5,-p.dd*0.45,-1,{z2:zU-36}); K.lead('Putzsystem',xi-p.ap/2,zb+26,-1); K.lead('WDVS-Dämmplatte',xi+p.d*0.4,zb+12,-1);
+  K.lead('Fenstertür',w0+5,zF+72,1); K.lead('Bodeneinstandsprofil',w0+5,zF*0.55,1,{z2:zF+52}); K.lead('Dichtband innen, luftdicht',w1+0.3,zF*0.75,1,{z2:zF+38}); K.lead('Montagekonsole',w1+5,1.4,1,{z2:zF+25}); K.lead('Estrich auf Dämmung',R-16,p.fd+p.es/2,1); K.lead('Stahlbetondecke',R-8,-p.dd*0.6,1); K.lead('Zug- und Querkraftstab',26,-5.6,1,{z2:zU-12}); K.lead('Mauerwerk',p.mw*0.55,zb+48,1); K.lead('Innenputz',p.mw+p.ip/2,zb+22,1);
+  K.dimH('u',[xi-p.ap,xi,0,p.mw,p.mw+p.ip],zb-1); }
+};
+function libSVG(dt,pre,scale){ const keep=SS; SS=(scale||dt.scale)/10; const s=SS, p=libP(dt), K=libKit(dt,pre,s); LIBF[dt.lib](K,p);
+  let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9; for(const [x,z] of K.pts){ x0=Math.min(x0,x); x1=Math.max(x1,x); z0=Math.min(z0,z); z1=Math.max(z1,z); }
+  // Hinweise in zwei Spalten, gleichmäßig verteilt, ohne sich zu kreuzen
+  const mode=dt.lab||'text', fs=2.5*s*CAPH, lh=fs*1.25; let L=K.L, w0=0, w1=0, num_=0; const gap=6*s, zz=[z0,z1];
+  if(mode!=='aus') for(const side of [-1,1]){ const M=L.filter(q=>q.side===side).map(q=>({...q,yy:-(q.z2!=null?q.z2:q.z)})).sort((a,b)=>a.yy-b.yy); M.forEach(q=>{ q.n=++num_; q.ln=mode==='nr'?[String(q.n)]:q.t.split('\n'); q.H=q.ln.length*lh+0.9*fs; });
+      for(let i=1;i<M.length;i++) M[i].yy=Math.max(M[i].yy,M[i-1].yy+(M[i-1].H+M[i].H)/2); const over=M.length?M[M.length-1].yy-(-z0+2*s):0; if(over>0){ M[M.length-1].yy-=over; for(let i=M.length-2;i>=0;i--) M[i].yy=Math.min(M[i].yy,M[i+1].yy-(M[i].H+M[i+1].H)/2); }
+      const dx=dt.dims!==false&&dt.lib.startsWith('sockel')&&side===(K.mir?-1:1)?11*s:0, tx=side<0?x0-gap-dx:x1+gap+dx;
+      for(const q of M){ const key='det:'+dt.id+'|l'+q.t.slice(0,18).replace(/[^\wäöüÄÖÜß]/g,''), of=lbGet(key)||{x:0,y:0}, ex=tx+of.x, ey=q.yy+of.y, w=Math.max(...q.ln.map(t=>t.length))*fs*0.53, px=q.x, py=-q.z, sd=(ex-px)*side>0?-side:side;
+        K.top+=`<path d="M${r2(px)},${r2(py)}L${r2(ex+sd*0.8*s*(sd===-side?1:0))},${r2(ey)}" fill="none" stroke="#fff" stroke-width="${0.7*s}"/><path d="M${r2(px)},${r2(py)}L${r2(ex+(sd===-side?-side*0.8*s:side*(w+0.8*s)))},${r2(ey)}" fill="none" stroke="#000" stroke-width="${0.25*s}"/><circle cx="${r2(px)}" cy="${r2(py)}" r="${0.6*s}" fill="#000" stroke="#fff" stroke-width="${0.3*s}"/>`+LB(key,textBlock({x:tx,y:q.yy},0,q.ln.map(esc),2.5,{anchor:side<0?'end':'start'}));
+        if(side<0) w0=Math.max(w0,w+gap+dx); else w1=Math.max(w1,w+tx-x1); zz[0]=Math.min(zz[0],-q.yy-q.H/2); zz[1]=Math.max(zz[1],-q.yy+q.H/2); } }
+  if(K.dimz!=null) zz[0]=Math.min(zz[0],K.dimz);
+  if(mode==='aus'&&dt.dims!==false){ w0=w1=11*s; } Object.assign(dt,{x0:r2(x0-w0-1*s),x1:r2(x1+w1+1*s),z0:r2(zz[0]-1*s),z1:r2(zz[1]+(dt.lib==='attika'?6:1)*s)});
+  const ctx='det:'+dt.id, box=annoBox(ctx,{x0:dt.x0,x1:dt.x1,y0:-dt.z1,y1:-dt.z0}), an=annoSVG(ctx,{print:pre!=='sc'}); SS=keep; return {svg:K.h+K.top+an,box,fa:[{p:K.pts,ref:null}]}; }
+/* Fundamente bündig unter die Außenwände: außen auf Flucht (WDVS: Mauerwerk, zweischalig: Verblender), OK = UK Bodenplatte */
+function fundUnder(){ const f=F(), W=f.walls.filter(w=>!w.hid&&wallRoles(w)); if(!W.length) return; pushUndo(); let gf=S.floors.find(q=>q.kind==='gruendung'); if(!gf){ const cur=f.id; gf=newFloor('Gründung','gruendung',0); S.floors.unshift(gf); S.cur=S.floors.findIndex(q=>q.id===cur); }
+  let bp=null; S.floors.forEach(q=>(q.slabs||[]).forEach(sl=>{ if(sl.type==='bp'&&!bp) bp=sl; })); const ok=bp?r2(num(bp.ok)-num(bp.d)):r2(f.elev-20);
+  const LN=W.map(w=>{ const r=wallRoles(w), fr=frame(w), o=fr.o, iA=r.vb>=0?r.vb:r.k, eA=r.sg>0?o[iA+1]:o[iA], eI=r.sg>0?o[r.k]:o[r.k+1], b=Math.max(50,Math.ceil((Math.abs(eA-eI)+12)/5)*5), m=eA-r.sg*b/2; return {w,fr,b,p:P(w,fr,0,m),q:P(w,fr,fr.L,m)}; });
+  const X=(a,b)=>{ const d1={x:a.q.x-a.p.x,y:a.q.y-a.p.y}, d2={x:b.q.x-b.p.x,y:b.q.y-b.p.y}, c=d1.x*d2.y-d1.y*d2.x; if(Math.abs(c)<1e-3) return null; const t=((b.p.x-a.p.x)*d2.y-(b.p.y-a.p.y)*d2.x)/c; return {x:a.p.x+d1.x*t,y:a.p.y+d1.y*t}; };
+  let n=0; const used=new Set(); for(const a of LN){ const E=[a.p,a.q].map((pt,e)=>{ const x=e?a.w.x2:a.w.x1, y=e?a.w.y2:a.w.y1, b=LN.find(c=>c!==a&&(dist(x,y,c.w.x1,c.w.y1)<1||dist(x,y,c.w.x2,c.w.y2)<1)); return (b&&X(a,b))||pt; });
+    const mx=(E[0].x+E[1].x)/2, my=(E[0].y+E[1].y)/2, ex=gf.walls.find(q=>{ if(q.kind!=='fund'||used.has(q.id)) return false; const g=frame(q); if(Math.abs(cross(g.u,a.fr.u))>0.05) return false; const c=P(q,g,g.L/2,(g.o[0]+g.o[g.o.length-1])/2); return Math.abs((c.x-mx)*a.fr.n.x+(c.y-my)*a.fr.n.y)<60&&Math.abs((c.x-mx)*a.fr.u.x+(c.y-my)*a.fr.u.y)<a.fr.L/2; });
+    const v={x1:r2(E[0].x),y1:r2(E[0].y),x2:r2(E[1].x),y2:r2(E[1].y),align:'mitte',ok}; if(ex){ Object.assign(ex,v); ex.h=num(ex.h)||80; ex.layers[0].t=a.b; ex.layers.length=1; used.add(ex.id); } else { const q={id:uid(),kind:'fund',...v,layers:[{m:'be',t:a.b}],color:null,h:80}; gf.walls.push(q); used.add(q.id); } n++; }
+  buildRibbon(); renderFloors(); commit(); toast(`${n} Fundamente liegen bündig unter den Außenwänden`); }
+function addLib(k){ const d=LIBD[k]; if(!d) return; pushUndo(); S.details=S.details||[]; const n=S.details.filter(x=>x.lib===k).length, dt={id:uid(),name:d.n+(n?' '+(n+1):''),lib:k,p:{},scale:d.scale,x0:0,x1:100,z0:0,z1:100}; S.details.push(dt); S.detId=dt.id; SEL=null; if(TAB!=='detail') switchTab('detail'); buildRibbon(); commit(); setTimeout(fitAll,0); toast('Regeldetail eingefügt – Maße rechts einstellen'); }
+function libPanel(P_,dt){ const d=LIBD[dt.lib], p=libP(dt); P_.classList.add('show'); requestAnimationFrame(renderGrid);
+  P_.innerHTML=`<h3>${esc(d.n)}</h3><div class="sec">Schichten und Maße (cm)</div>`+d.P.map(([k,n])=>`<div class="lay1"><input data-lp="${k}" value="${fmtN(p[k])}"><span>${n}</span></div>`).join('')+
+    `<div class="sec">Darstellung</div><div class="row"><label class="fld">Beschriftung<select data-lo="lab">${opts([['text','Text'],['nr','nur Nummern'],['aus','keine']],dt.lab||'text')}</select></label></div><div class="row"><label class="chk"><input type="checkbox" data-lo="dims" ${dt.dims!==false?'checked':''}> Maße zeigen</label></div><div class="row"><label class="chk"><input type="checkbox" data-lo="mir" ${(dt.mir!=null?dt.mir:d.mir)?'checked':''}> spiegeln (außen liegt rechts)</label></div>
+    <p class="hint">Texte lassen sich in der Zeichnung ziehen, Doppelklick setzt sie zurück. Eigene Hinweise und Maße: oben unter „Beschriften“.</p><button class="pill" data-lr style="width:100%">Ausgangsmaße</button>`;
+  P_.querySelectorAll('[data-lp]').forEach(e=>e.onchange=()=>{ const v=num(e.value); if(!(v>=0)||String(e.value).trim()===''){ e.value=fmtN(p[e.dataset.lp]); return } pushUndo(); dt.p={...(dt.p||{}),[e.dataset.lp]:v}; commit(); });
+  P_.querySelectorAll('[data-lo]').forEach(e=>e.onchange=()=>{ pushUndo(); dt[e.dataset.lo]=e.type==='checkbox'?e.checked:e.value; commit(); fitAll(); });
+  P_.querySelector('[data-lr]').onclick=()=>{ pushUndo(); dt.p={}; commit(); }; }
+
+function detSVG(dt,pre,scale){ if(dt.lib) return LIBD[dt.lib]?libSVG(dt,pre,scale):null; const sc=(S.sections||[]).find(x=>x.id===dt.sec); if(!sc) return null; const g=secGeom(sc); const keep=SS; SS=(scale||dt.scale)/10;
   const FA=projectView({v:g.v,c:{x:sc.x1,y:sc.y1}}), FC=FA.filter(f=>{ let a0=1e9,a1=-1e9,b0=1e9,b1=-1e9; for(const [h_,z_] of f.p){ a0=Math.min(a0,h_);a1=Math.max(a1,h_);b0=Math.min(b0,z_);b1=Math.max(b1,z_); } return a1>dt.x0-5&&a0<dt.x1+5&&b1>dt.z0-5&&b0<dt.z1+5; }); // nur Flächen im Ausschnitt
-  FC.isSec=true; FC.all=FA; FC.u=FA.u; FC.v=FA.v; FC.forEach((f,i)=>{ if(f.cut&&['mw','sb','be'].includes(f.mat)){ const p=clipRectPoly(f.p,dt.x0-20,dt.z0-20,dt.x1+20,dt.z1+20); if(p.length>=3) FC[i]={...f,p}; } });
+  FC.isSec=true; FC.all=FA; FC.u=FA.u; FC.v=FA.v; FC.forEach((f,i)=>{ if((f.cut&&['mw','sb','be','kies','dh','dw','pe','hf'].includes(f.mat)&&!(f.ref&&f.ref.t==='roof'))||(f.mat==='ho'&&f.part==='sp')){ const p=clipRectPoly(f.p,dt.x0-20,dt.z0-20,dt.x1+20,dt.z1+20); if(p.length>=3) FC[i]={...f,p}; } });
   const r=viewSVG(FC,pre,{noKoten:true,ctx:'det:'+dt.id}); const s=SS, id=pre+'dc'+dt.id;
   const svg=`<defs><clipPath id="${id}"><rect x="${dt.x0}" y="${-dt.z1}" width="${dt.x1-dt.x0}" height="${dt.z1-dt.z0}"/></clipPath></defs><g clip-path="url(#${id})">${r.svg}</g><rect x="${dt.x0}" y="${-dt.z1}" width="${dt.x1-dt.x0}" height="${dt.z1-dt.z0}" fill="none" stroke="#000" stroke-width="${0.25*s}"/>`;
   const ctx='det:'+dt.id, box=annoBox(ctx,{x0:dt.x0-2,x1:dt.x1+2,y0:-dt.z1-2,y1:-dt.z0+2}), an=annoSVG(ctx,{print:pre!=='sc'}); SS=keep; return {svg:svg+an,box,fa:FA}; }
@@ -2409,7 +2783,7 @@ function detMarks(secId){ let h=''; const s=SS; for(const dt of (S.details||[]))
 function projPts(fc){ const m=new Map(); for(const f of fc) for(const [h,z] of f.p){ const k=Math.round(h*1000)+','+Math.round(z*1000); let q=m.get(k); if(!q) m.set(k,q=[h,-z,new Set()]); q[2].add(f.ref&&f.ref.id); } return [...m.values()]; }
 function renderProjection(){
   const vd=curViewDef(); if(!vd){ PROJ=null; $('#gDraw').innerHTML=''; return }
-  if(vd.det){ SS=vd.det.scale/10; const r=detSVG(vd.det,'sc'); const sc=(S.sections||[]).find(x=>x.id===vd.det.sec); PROJ=r?{...r,title:vd.title,pts:sc?projPts(r.fa).filter(([x,y])=>x>=vd.det.x0-1&&x<=vd.det.x1+1&&-y>=vd.det.z0-1&&-y<=vd.det.z1+1):[]}:null; $('#defs').innerHTML=scrThin(patDefs('sc')); setLwVars(); $('#gDraw').innerHTML=r?scrThin(r.svg)+textBlock({x:(vd.det.x0+vd.det.x1)/2,y:-vd.det.z0+10*SS},0,[`<tspan font-weight="700">${esc(vd.title)}</tspan>`,'M 1:'+vd.det.scale],3.5,{valign:'below'}):''; SS=S.scale/10; hiView(); return }
+  if(vd.det){ SS=vd.det.scale/10; const r=detSVG(vd.det,'sc'); const sc=(S.sections||[]).find(x=>x.id===vd.det.sec); PROJ=r?{...r,title:vd.title,pts:vd.det.lib?projPts(r.fa):sc?projPts(r.fa).filter(([x,y])=>x>=vd.det.x0-1&&x<=vd.det.x1+1&&-y>=vd.det.z0-1&&-y<=vd.det.z1+1):[]}:null; $('#defs').innerHTML=scrThin(patDefs('sc')); setLwVars(); $('#gDraw').innerHTML=r?scrThin(r.svg)+textBlock({x:(vd.det.x0+vd.det.x1)/2,y:-vd.det.z0+10*SS},0,[`<tspan font-weight="700">${esc(vd.title)}</tspan>`,'M 1:'+vd.det.scale],3.5,{valign:'below'}):''; SS=S.scale/10; hiView(); return }
   const fc=viewFaces(vd), r=viewSVG(fc,'sc',{title:vd.title,noKoten:!!vd.hs,ctx:projCtx()}), ctx=projCtx(), sc=TAB==='section'?(S.sections||[]).find(x=>x.id===S.secId):null; PROJ={...r,box:annoBox(ctx,r.box),title:vd.title,pts:projPts(fc)};
   $('#gDraw').innerHTML=scrThin(r.svg+(sc?secRoomNames(sc)+detMarks(S.secId):'')+annoSVG(ctx)); hiView();
 }
@@ -2589,7 +2963,7 @@ function openVisibility(scrollTop){
     html+=`<div style="font-size:12px;color:var(--muted);margin:8px 2px 2px">${n}</div>`;
     for(const o of list){ html+=`<div class="rItem" style="cursor:default"><div class="rT"><b style="font-weight:500">${esc(objName(t,o))}</b></div>${eye(!o.hid,`data-vt="${t}" data-vid="${o.id}"`)}</div>`;
       if(t==='wall'&&o.layers.length>1) html+=o.layers.map((l,i)=>`<div class="rItem" style="cursor:default;margin-left:22px;padding:5px 10px"><div class="rT"><small>Schicht ${i+1}: ${esc(MAT[l.m]?.n||l.m)} ${massTxt(l.t)} cm</small></div>${eye(!l.hid,`data-vl="${o.id}" data-li="${i}"`)}</div>`).join('');
-      if(t==='roof') html+=Object.entries(ROOFL).filter(([k])=>o.form==='flach'?['bl','sc','de','db','zd','il','gk','tb','kv','us'].includes(k):!['bl','sc'].includes(k)).map(([k,nm])=>`<div class="rItem" style="cursor:default;margin-left:22px;padding:5px 10px"><div class="rT"><small>${nm}</small></div>${eye(!(o.hidp||{})[k],`data-vr="${o.id}" data-rk="${k}"`)}</div>`).join(''); } }
+      if(t==='roof') html+=Object.entries(ROOFL).filter(([k])=>o.form==='flach'?['bl','sc','at','de','db','zd','il','gk','tb','kv','us'].includes(k):!['bl','sc'].includes(k)).map(([k,nm])=>`<div class="rItem" style="cursor:default;margin-left:22px;padding:5px 10px"><div class="rT"><small>${nm}</small></div>${eye(!(o.hidp||{})[k],`data-vr="${o.id}" data-rk="${k}"`)}</div>`).join(''); } }
   html+='</div>';
   const pr=modal('Sichtbarkeit',html,[{label:'Alle einblenden',value:'all'},{label:'Fertig',value:null,cls:'primary'}]);
   const bg=modal.current; if(scrollTop) bg.querySelector('.recent').scrollTop=scrollTop;
@@ -2663,7 +3037,7 @@ const ringOf=(f,w)=>(f.rings||[]).find(x=>x.wid===w.id);
 const ringName=o=>{ const w=F().walls.find(x=>x.id===o.wid), k=w?ringLayer(w):-1; return `Ringbalken ${k>=0?fmtN(w.layers[k].t)+'/':''}${fmtN(o.h)} cm, ${(RINGM.find(x=>x[0]===o.m)||RINGM[0])[1]}`; };
 function ringPts(o){ const g=GEO.get(o.wid); if(!g) return null; const k=ringLayer(g.w); if(k<0) return null; const {w,fr}=g, a=g.le[0][k], b=g.le[1][k]; return [P(w,fr,a[0],fr.o[k]),P(w,fr,b[0],fr.o[k]),P(w,fr,b[1],fr.o[k+1]),P(w,fr,a[1],fr.o[k+1])]; }
 function ringWall(p){ const tol=6/view.k; for(const w of [...F().walls].reverse()){ if(w.hid||w.kind==='fund'||ringLayer(w)<0) continue; const g=GEO.get(w.id); if(!g) continue; const l=local(g,p), o=g.fr.o; if(l.s>-tol&&l.s<g.fr.L+tol&&l.o>o[0]-tol&&l.o<o[o.length-1]+tol) return w; } return null; }
-function addRing(w){ const f=F(), r=ringOf(f,w); if(r){ SEL={t:'ring',id:r.id}; MSEL=[]; renderSel(); renderProps(); return } pushUndo(); f.rings=f.rings||[]; const n={id:uid(),wid:w.id,h:num(D.ring.h)||20,m:D.ring.m,z:''}; f.rings.push(n); SEL={t:'ring',id:n.id}; MSEL=[]; commit(); }
+function addRing(w){ const f=F(), r=ringOf(f,w); if(r){ SEL={t:'ring',id:r.id}; MSEL=[]; renderSel(); renderProps(); return } pushUndo(); delete w.rbOff; f.rings=f.rings||[]; const n={id:uid(),wid:w.id,h:num(D.ring.h)||20,m:D.ring.m,z:''}; f.rings.push(n); SEL={t:'ring',id:n.id}; MSEL=[]; commit(); }
 function ringAll(src){ const f=F(), a=src||{h:num(D.ring.h)||20,m:D.ring.m,z:''}; pushUndo(); f.rings=f.rings||[]; let n=0; for(const w of f.walls){ const k=ringLayer(w); if(w.kind==='fund'||k<0||num(w.layers[k].t)<15) continue; const r=ringOf(f,w); if(r) Object.assign(r,{h:a.h,m:a.m,z:a.z}); else f.rings.push({id:uid(),wid:w.id,h:a.h,m:a.m,z:a.z}); n++; } commit(); toast(n?`Ringbalken liegt auf ${n} Wänden`:'Keine tragende Wand in diesem Geschoss'); }
 /* Höhen, die eine Schicht wirklich hat (auch wenn sie automatisch bestimmt werden) */
 function layerRange(w,fi){ const f=S.floors[fi??S.cur], ctx=modelCtx(), fr=frame(w), so=buildSolids({only:w.id}); return w.layers.map((l,k)=>{ let a=1e9,b=-1e9; for(const q of so){ if(!q.ref||q.ref.k!==k||(q.ref.t!=='wall'&&q.ref.t!=='ring')) continue; for(const p of q.pts){ a=Math.min(a,p.zb); b=Math.max(b,p.zt); } } if(b<a){ const z=layerZ(w,k,f,ctx,P(w,fr,fr.L/2,(fr.o[k]+fr.o[k+1])/2)); a=z.zb; b=z.zt; } return [r2(a),r2(b)]; }); }
@@ -2758,7 +3132,7 @@ function status(p){ $('#st-x').textContent=deNum(p.x/100); $('#st-y').textConten
 function hint(){
   const t=D.tool, h=$('#st-hint'); let s='';
   if(TAB==='print') s=PT==='text'?'Text: Stelle anklicken · Esc beendet':PT!=='hand'?(ADR?'Stelle für den Text anklicken':PT==='lead'?'Hinweis: Punkt anklicken, auf den er zeigt':'Schichtenfolge: Bauteil im Schnitt anklicken')+' · Esc beendet':SELVP!=null?'Texte und Zahlen der gewählten Zeichnung lassen sich einzeln ziehen · Doppelklick = zurück':'Zeichnung anklicken und ziehen · danach lassen sich ihre Texte einzeln verschieben';
-  else if(['view','section','detail'].includes(TAB)&&PT!=='hand') s={text:'Text: Stelle anklicken',lead:ADR?'Stelle für den Text anklicken':'Hinweis: Punkt am Bauteil anklicken',layers:ADR?'Stelle für die Schichtenfolge anklicken':'Schichtenfolge: geschnittenes Bauteil anklicken',dim:!ADR?'Maß: ersten Punkt klicken (fängt an Ecken)':'Weitere Punkte · Rechtsklick/Enter legt die Maßlinie an der Maus fest (⇧ = schräg)'}[PT]+' · Esc beendet';
+  else if(['view','section','detail'].includes(TAB)&&PT!=='hand') s={area:'Fläche: Rechteck auf der Wand aufziehen (fängt an Ecken) · Esc beendet',text:'Text: Stelle anklicken',lead:ADR?'Stelle für den Text anklicken':'Hinweis: Punkt am Bauteil anklicken',layers:ADR?'Stelle für die Schichtenfolge anklicken':'Schichtenfolge: geschnittenes Bauteil anklicken',dim:!ADR?'Maß: ersten Punkt klicken (fängt an Ecken)':'Weitere Punkte · Rechtsklick/Enter legt die Maßlinie an der Maus fest (⇧ = schräg)'}[PT]+' · Esc beendet';
   else if(DR&&DR.refPick) s='Bezugspunkt anklicken (Ecke, Endpunkt …) – danach Abstand eingeben';
   else if(t==='select') s='Objekt anklicken → rechts bearbeiten · Punkte/Objekte ziehen · Entf löscht';
   else if(t==='wall') s=DR?'Nächsten Punkt klicken oder Länge tippen · Ecke 1 s halten = Spurlinie · Rechtsklick/Esc beendet':TRACK.length?'Abstand vom Spurpunkt tippen und Enter = Startpunkt – oder klicken':'Startpunkt klicken · Ecke 1 s halten = Spurlinie';
@@ -2793,6 +3167,7 @@ const IC={
   dim:'<path d="M3 15h18M5 8v10M19 8v10M3.5 16.5l3-3M17.5 16.5l3-3M9 11h6"/>',
   text:'<path d="M5 5h14M12 5v15M9 20h6"/>',
   line:'<path d="M4 20L20 4"/><circle cx="4" cy="20" r="1.5"/><circle cx="20" cy="4" r="1.5"/>',
+  colr:'<path d="M12 3.5c3.5 4 6 7 6 10.200a6 6 0 0 1-12 0c0-3.200 2.500-6.200 6-10.200z"/><path d="M9 14a3 3 0 0 0 3 3"/>',
   undo:'<path d="M9 7L4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 0 12"/>',
   redo:'<path d="M15 7l5 5-5 5"/><path d="M20 12H10a6 6 0 0 0 0 12"/>',
   flip:'<path d="M12 3v18" stroke-dasharray="2 2"/><path d="M9 7L4 17h5zM15 7l5 10h-5z"/>',
@@ -2847,26 +3222,28 @@ function buildRibbon(){
   } else if(TAB==='view'){
     h+=`<div class="grp"><div class="gb"><label class="fld">Ansicht<select id="vSel">${opts([['s','Süd (von unten)'],['n','Nord (von oben)'],['o','Ost (von rechts)'],['w','West (von links)']],S.viewDir||'s')}</select></label>
       <label class="fld">Maßstab<select data-doc="scale">${opts([[20,'1:20'],[25,'1:25'],[50,'1:50'],[100,'1:100'],[200,'1:200']],S.scale)}</select></label>
-      </div><div class="gl">Ansicht</div></div>`+annoUI()+`<span class="sep"></span><div class="grp"><div class="gb">${gelUI()}${tbtn('data-act="printView"','print','PDF / Drucken','Diese Ansicht drucken')}</div><div class="gl">Gelände, Ausgabe</div></div>`;
+      </div><div class="gl">Ansicht</div></div><span class="sep"></span><div class="grp"><div class="gb"><label class="fld">Darstellung<select id="vMode">${opts([['grau','Graustufen'],['farbe','Farbig'],['linien','nur Linien']],VW().mode)}</select></label>${tbtn('data-act="vCols"','colr','Farben','Farben und Texturen rechts einstellen')}${tbtn('data-act="vArea"','floor','Fläche','Auf einer Wand eine Fläche mit eigener Farbe oder Textur aufziehen',PT==='area')}</div><div class="gl">Aussehen</div></div>`+annoUI()+`<span class="sep"></span><div class="grp"><div class="gb">${gelUI()}${tbtn('data-act="printView"','print','PDF / Drucken','Diese Ansicht drucken')}</div><div class="gl">Gelände, Ausgabe</div></div>`;
   } else if(TAB==='section'){
     const sc=S.sections||[], hL=S.hsec||[], hs=curHs()||(!sc.length&&hL[0])||null;
     h+=`<div class="grp"><div class="gb">${sc.length||hL.length?`<label class="fld">Schnitt<select id="secSel">${opts([...sc.map(x=>[x.id,x.name]),...hL.map(x=>['h:'+x.id,x.name+' waagerecht'])],S.secId)}</select></label>`:''}${sc.length&&!hs?tbtn('data-act="secFlip"','redo','Blick drehen','Blickrichtung umdrehen'):''}
       ${tbtn('data-act="hsAdd"','plus','Waagerecht','Neuen waagerechten Schnitt in beliebiger Höhe anlegen')}
       ${hs?(()=>{ const [a,b]=zRange(); return `<label class="fld">Schnitthöhe (${UL()})<input id="hsZ" class="n" value="${toU(hs.z)}"></label><label class="fld">durchfahren<input type="range" id="hsR" min="${a}" max="${b}" step="0.5" value="${num(hs.z)}" style="width:130px"></label><label class="chk"><input type="checkbox" id="hsLow" ${hs.low!==false?'checked':''}> darunter zeigen</label>${tbtn('data-act="hsDel"','trash','Löschen','Diesen waagerechten Schnitt löschen')}`; })():''}
       <label class="fld">Maßstab<select data-doc="scale">${opts([[20,'1:20'],[25,'1:25'],[50,'1:50'],[100,'1:100'],[200,'1:200']],S.scale)}</select></label>
-      ${sc.length||hs?'':'<span class="hint">Noch keine Schnittlinie: Im Bereich „Zeichnen“ mit dem Werkzeug „Schnittlinie“ zwei Punkte klicken.</span>'}</div><div class="gl">Schnitt</div></div>`+(sc.length||hs?annoUI():'')+`<span class="sep"></span><div class="grp"><div class="gb">${hs?'':gelUI()}${sc.length&&!hs?tbtn('data-act="detNew"','detail','Detail','Rahmen um eine Stelle ziehen → Detail im größeren Maßstab'):''}${sc.length||hs?tbtn('data-act="printView"','print','PDF / Drucken','Diesen Schnitt drucken'):''}</div><div class="gl">Gelände, Ausgabe</div></div>`;
+      ${sc.length||hs?'':'<span class="hint">Noch keine Schnittlinie: Im Bereich „Zeichnen“ mit dem Werkzeug „Schnittlinie“ zwei Punkte klicken.</span>'}</div><div class="gl">Schnitt</div></div>`+(sc.length||hs?annoUI():'')+`<span class="sep"></span><div class="grp"><div class="gb">${hs?'':gelUI()+ansUI()}${sc.length&&!hs?tbtn('data-act="detNew"','detail','Detail','Rahmen um eine Stelle ziehen → Detail im größeren Maßstab'):''}${sc.length||hs?tbtn('data-act="printView"','print','PDF / Drucken','Diesen Schnitt drucken'):''}</div><div class="gl">Gelände, Ausgabe</div></div>`;
   } else if(TAB==='detail'){
     const L=S.details||[], dt=L.find(x=>x.id===S.detId)||L[0];
-    h+=`<div class="grp"><div class="gb">${L.length?`<label class="fld">Detail<select id="detSel">${opts(L.map(x=>[x.id,x.name]),dt.id)}</select></label>
+    h+=`<div class="grp"><div class="gb"><label class="fld">Regeldetail einfügen<select id="libSel"><option value="">– wählen –</option>${opts(Object.entries(LIBD).map(([k,v])=>[k,v.n]),'')}</select></label></div><div class="gl">Bibliothek</div></div><span class="sep"></span><div class="grp"><div class="gb">${L.length?`<label class="fld">Detail<select id="detSel">${opts(L.map(x=>[x.id,x.name]),dt.id)}</select></label>
       <label class="fld">Name<input id="detName" value="${esc(dt.name)}" style="width:170px"></label>
       <label class="fld">Maßstab<select id="detSc">${opts([[5,'1:5'],[10,'1:10'],[20,'1:20'],[25,'1:25']],dt.scale)}</select></label>
-      ${tbtn('data-act="detDel"','trash','Löschen','Dieses Detail löschen')}${tbtn('data-act="printView"','print','PDF / Drucken','Dieses Detail drucken')}`:''}
-      ${L.length?'':'<span class="hint">Noch kein Detail: Im Bereich „Schnitte“ auf „Detail“ klicken und einen Rahmen um die Stelle ziehen (z. B. Sockel oder Traufe).</span>'}</div><div class="gl">Details</div></div>`+(L.length?annoUI():'');
+      ${tbtn('data-act="detDel"','trash','Löschen','Dieses Detail löschen')}${tbtn('data-act="printView"','print','PDF / Drucken','Dieses Detail drucken')}${dt.lib?'':ansUI()}`:''}
+      ${L.length?'':'<span class="hint">Noch kein Detail: links ein fertiges Regeldetail wählen oder im Bereich „Schnitte“ auf „Detail“ klicken und einen Rahmen um die Stelle ziehen.</span>'}</div><div class="gl">Details</div></div>`+(L.length?annoUI():'');
   } else {
     const n={view:'Ansicht',section:'Schnitt',detail:'Details'}[TAB];
     h+=`<div class="grp"><div class="gb"><span class="hint" style="max-width:none">Der Bereich <b>${n}</b> ist in Arbeit. Grundlagen sind schon angelegt: Geschosshöhen, Wandhöhen, Fenster- und Türhöhen sowie Brüstungshöhen werden gespeichert.</span></div><div class="gl">${n}</div></div>`;
   }
   R.innerHTML=h; renderShTabs();
+  { const q=$('#ansOn'); if(q) q.onchange=()=>{ pushUndo(); S.ans=q.checked; commit(); }; }
+  { const q=$('#libSel'); if(q) q.onchange=()=>{ if(q.value) addLib(q.value); }; }
   R.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
   R.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>act(b.dataset.act));
   R.querySelectorAll('[data-set]').forEach(el=>el.onchange=()=>{const k=el.dataset.set; D[k]=el.type==='checkbox'?el.checked:num(el.value); render(); updateView();});
@@ -2883,7 +3260,8 @@ function buildRibbon(){
   { const q=$('#tgFd'); if(q) q.onchange=()=>{ pushUndo(); S.fundDims=q.checked; commit(); }; }
   const tA=$('#tgAx'); if(tA) tA.onchange=()=>{ pushUndo(); S.axesShow=tA.checked; commit(); }; const tP=$('#tgPos'); if(tP) tP.onchange=()=>{ pushUndo(); S.posShow=tP.checked; commit(); renderProps(); };
   annoBind(R); renderFloors(); renderPal(); enhanceCombos(R);
-  const vS=$('#vSel'); if(vS) vS.onchange=()=>{S.viewDir=vS.value; render(); fitAll()};
+  const vM=$('#vMode'); if(vM) vM.onchange=()=>{ pushUndo(); S.vw={...VW(),mode:vM.value}; commit(); };
+  const vS=$('#vSel'); if(vS) vS.onchange=()=>{S.viewDir=vS.value; if(SEL&&SEL.t==='varea') SEL=null; render(); renderProps(); fitAll()};
   const sS=$('#secSel'); if(sS) sS.onchange=()=>{S.secId=sS.value; buildRibbon(); render(); fitAll()};
   { const hs=curHs(), z=$('#hsZ'), rg=$('#hsR'), lw=$('#hsLow'); if(hs&&z){ z.onchange=()=>{ const v=fromH(z.value); if(!isNaN(v)){ pushUndo(); curHs().z=v; commit(); buildRibbon(); } }; let first=true, busy=false; rg.oninput=()=>{ if(first){ pushUndo(); first=false; } curHs().z=+rg.value; z.value=toU(+rg.value); if(busy) return; busy=true; requestAnimationFrame(()=>{ busy=false; renderProjection(); }); }; rg.onchange=()=>{ first=true; commit(); }; lw.onchange=()=>{ pushUndo(); curHs().low=lw.checked; commit(); }; } }
   const dS=$('#detSel'); if(dS){ dS.onchange=()=>{S.detId=dS.value; buildRibbon(); render(); fitAll()};
@@ -2897,6 +3275,7 @@ function buildRibbon(){
   const v3=$('#v3all'); if(v3) v3.onchange=()=>{S.view3dAll=v3.checked; G3.dirty=true; draw3D()};
 
 }
+function ansUI(){ return `<label class="chk" title="Lagerfugen, Drahtanker, Dübel, Z-Sperre, Abdichtungen … Feinheiten erscheinen ab Maßstab 1:25"><input type="checkbox" id="ansOn" ${S.ans!==false?'checked':''}> Anschlüsse</label>`; }
 function gelUI(){ const g=S.gel||{on:true,z:-15}; return `<div class="col"><label class="chk"><input type="checkbox" id="gelOn" ${g.on!==false?'checked':''}> Gelände</label><label class="fld" title="Höhe Oberkante Gelände bezogen auf ±0,00">Höhe (${UL()})<input class="n" id="gelZ" value="${toU(num(g.z))}"></label></div>`+(TAB==='section'?tbtn('data-act="gelSel"','pave','Pflaster','Aufbau des Geländes einstellen: Pflaster, Sandbett, Schotter'):'') }
 function toolOpts(){
   const t=D.tool;
@@ -3033,6 +3412,8 @@ function act(a){
   if(a==='ringAll'){ ringAll(); return }
   if(a==='gelSel'){ if(S.gel&&S.gel.on===false) S.gel.on=true; SEL={t:'gel',id:'gel'}; MSEL=[]; renderProps(); hiView(); return }
   if(a==='secFlip'){ const sc=(S.sections||[]).find(x=>x.id===S.secId); if(sc){ pushUndo(); sc.look=-(sc.look||1); commit(); fitAll(); } }
+  if(a==='vCols'){ SEL=null; MSEL=[]; PT='hand'; buildRibbon(); renderProps(); hiView(); return }
+  if(a==='vArea'){ PT=PT==='area'?'hand':'area'; ADR=null; buildRibbon(); hint(); return }
   if(a==='printView') printView();
   if(a==='anTidy'){ const ctx=projCtx(), L=(S.annos||[]).filter(x=>x.ctx===ctx&&x.t==='lead'); if(!L.length){ toast('Keine Hinweise hier'); return } pushUndo();
     const sc=(TAB==='detail'&&curDet())?curDet().scale/10:S.scale/10;
@@ -3107,7 +3488,8 @@ $('#dlOk').onclick=()=>{ D.layers=DLL.filter(l=>num(l.t)>0); if(!D.layers.length
    ========================================================= */
 function renderPropsLive(){ const o=selObj(); if(!o) return; const el=$('#props [data-live]'); if(el){ if(SEL.t==='wall') el.value=toU(Math.hypot(o.x2-o.x1,o.y2-o.y1)); if(SEL.t==='op') el.value=toU(o.pos);} }
 function posField(o){ return S.posShow?`<div class="row">${'<label class="fld">Positionsnummer<input data-k="posNr" value="'+esc(o.posNr||'')+'" placeholder="auto"></label>'}</div>`:''; }
-function renderProps(){
+function renderProps(){ renderProps0(); viewProps(); }
+function renderProps0(){
   const P_=$('#props'), o=selObj();
   if(MSEL.length>1&&TAB==='draw'){ P_.classList.add('show'); requestAnimationFrame(renderGrid);
     const walls=MSEL.filter(it=>it.t==='wall').map(it=>getObj('wall',it.id)).filter(w=>w&&w.kind!=='fund');
@@ -3116,6 +3498,7 @@ function renderProps(){
     P_.innerHTML=`<h3>${MSEL.length} Objekte<button class="pill" data-p="close">✕</button></h3><div class="info">${Object.entries(cnt).map(([k,v])=>`${v} × ${k}`).join('<br>')}</div><p class="hint">Zum Verschieben eines der markierten Objekte ziehen. Mit Shift-Klick Objekte hinzufügen oder entfernen.</p>${walls.length?`<button class="pill" data-p="onlyWalls" style="width:100%;margin-bottom:6px">Nur die ${walls.length} Wände behalten</button>`:''}${MSEL.some(it=>it.t==='room')?`<label class="fld" style="margin-bottom:8px">Fußbodenaufbau für alle Räume<select id="mFb"><option value="">– wählen –</option><option value="-">ohne</option>${opts(Object.entries(FBPRE).map(([k,v])=>[k,v.n]),'')}</select></label>`:''}${floorMoveUI()}<button class="pill" data-p="hide" style="width:100%">Alle ausblenden</button><button class="del" data-p="del">Alle löschen (Entf)</button>`; floorMoveBind(P_);
     const mF=P_.querySelector('#mFb'); if(mF) mF.onchange=()=>{ if(!mF.value) return; pushUndo(); MSEL.filter(it=>it.t==='room').forEach(it=>{ const r=getObj('room',it.id); if(r) r.fb=mF.value==='-'?{on:false,L:[]}:{on:true,pre:mF.value,L:fbLayers(mF.value)}; }); commit(); toast('Fußbodenaufbau übernommen'); };
     P_.querySelectorAll('[data-p]').forEach(el=>el.onclick=()=>{ if(el.dataset.p==='del') deleteSel(); else if(el.dataset.p==='hide') hideSel(); else if(el.dataset.p==='onlyWalls') setSelList(walls.map(w=>({t:'wall',id:w.id}))); else setSelList([]); }); return }
+  if(!o&&TAB==='detail'&&curDet()&&curDet().lib&&LIBD[curDet().lib]){ libPanel(P_,curDet()); return }
   if(!o||TAB==='print'){ if(P_.classList.contains('show')){P_.classList.remove('show');requestAnimationFrame(renderGrid)} P_.innerHTML='';return}
   P_.classList.add('show'); requestAnimationFrame(renderGrid); let h='', TAIL='';
   const head=t=>`<h3>${t}<button class="pill" data-p="close">✕</button></h3>`;
@@ -3148,12 +3531,14 @@ function renderProps(){
       h+=`<div class="sec">Sockel</div><div class="row"><label class="chk"><input type="checkbox" data-k="sperr" ${o.sperr?'checked':''}> Querschnittsabdichtung (Sperrbahn)</label></div>`+
         (hasPe?`<div class="row"><label class="chk"><input type="checkbox" data-k="pe" ${o.pe!==false?'checked':''}> Perimeterdämmung im Sockel</label></div>${o.pe!==false?`<div class="row sub">${fld('bis … cm über Gelände','peH',fmtN(o.peH==null||o.peH===''?30:o.peH))}</div>`:''}`:'')+
         (isWdvs(o)?`<div class="row"><label class="chk"><input type="checkbox" data-k="sockOn" ${soc?'checked':''}> Sockelputz</label></div>${soc?`<div class="row sub">${fld('bis Höhe (cm über ±0)','sockel',fmtN(o.sockel))}${fld('Putzdicke (cm)','sockelT',fmtN(o.sockelT||2))}</div>`:''}`:''); }
+    { const rl=wallRoles(o); if(rl&&F().kind==='geschoss'){ const ck=(k,t)=>`<div class="row"><label class="chk"><input type="checkbox" data-k="an_${k}" ${anOn(o,k)?'checked':''}> ${t}</label></div>`, zw=rl.vb>=0;
+      h+=`<details class="fold" data-fold="ans" ${SET.foldAns?'open':''}><summary>Anschlüsse im Schnitt</summary>${ck('fu','Lagerfugen im Mauerwerk')}<div class="row sub">${fld('Schichthöhe innen (cm)','an_hs',fmtN((o.an||{}).hs||25))}</div>${ck('da',zw?'Drahtanker':'Dämmstoffdübel')}${low?(zw?ck('z','Z-Sperre und offene Stoßfugen'):'')+ck('va','Abdichtung am Sockel')+(zw?'':ck('ds','Dichtungsschlämme auf dem Sockelputz')+`<div class="row sub">${fld('Dämmung unter Gelände (cm)','an_tief',fmtN((o.an||{}).tief??25))}</div>`):''}<div class="row"><button class="pill" data-p="anAll">Auf alle Außenwände anwenden</button></div>${low?`<div class="row"><button class="pill" data-p="fundU">Bündige Fundamente unter die Außenwände</button></div>`:''}<p class="hint">Fugen, Anker und Dübel erscheinen ab Maßstab 1:25, also vor allem in Details.</p></details>`; } }
     TAIL=`<div class="sec">Berechnet</div><div class="info">Dicke gesamt: <b>${toU(T)} ${UL()}</b> · Winkel ${fmtN(rD(ang))}°<br>Volumen ohne Öffnungen: ${wallVol(o).map(([m,v])=>`${esc(matName(m))} <b>${deNum(v,3)} m³</b>`).join(' · ')||'–'}</div>${o.color?`<button class="pill" data-p="nocolor">Füllfarbe entfernen</button>`:''}`;
   }
   if(SEL.t==='ring'){ const w=F().walls.find(x=>x.id===o.wid), so=w?buildSolids({only:w.id}).filter(q=>q.ref&&q.ref.t==='ring'):[]; let a=1e9,b=-1e9,v=0; so.forEach(q=>{ q.pts.forEach(p=>{ a=Math.min(a,p.zb); b=Math.max(b,p.zt); }); v+=Math.abs(polyArea(q.pts))*q.pts.reduce((c,p)=>c+p.zt-p.zb,0)/q.pts.length/1e6; });
     h+=head('Ringbalken')+`<div class="row">${fld(`Höhe (${UL()})`,'rh',toU(o.h))}${fld(`Oberkante (${UL()})`,'rz',o.z===''||o.z==null?'':toU(o.z),`placeholder="${so.length?toU(r2(b)):''}" title="leer = oben auf der Wand"`)}</div><div class="row"><label class="fld">Ausführung<select data-k="rm">${opts(RINGM,o.m)}</select></label></div><p class="hint">Oberkante leer = oben auf der Wand. Der Ringbalken liegt nur auf der tragenden Schicht.</p><button class="pill" data-p="ringAll" style="width:100%">Auf alle tragenden Wände legen</button>`;
     TAIL=`<div class="sec">Berechnet</div><div class="info">${so.length?`UK <b>${fmH(a)}</b> · OK <b>${fmH(b)}</b><br>Volumen <b>${deNum(v,3)} m³</b>`:'Auf dieser Wand ist kein Platz für den Ringbalken.'}</div>`; }
-  if(SEL.t==='gel'){ const G_=gelL(true); h+=head('Gelände')+`<div class="row">${fld(`Oberkante (${UL()}, ab ±0,00)`,'gz',toU(num(o.z)))}</div><div class="row"><label class="chk"><input type="checkbox" data-k="gpf" ${o.pf!==false?'checked':''}> gepflastert</label></div>`+(o.pf!==false?`<div class="sec">Aufbau von oben nach unten (cm)</div>`+G_.map(([k,n,t])=>`<div class="lay1"><input data-k="gl_${k}" value="${fmtN(t)}"><span>${n}</span></div>`).join('')+`<p class="hint">Übliche Werte: Pflaster 8 cm, Bettung 3–5 cm. Der gesamte Aufbau richtet sich nach Boden und Belastung: etwa 30 cm für Wege, 40 cm für Pkw, bei sehr frostempfindlichem Boden 50 cm.</p>`:'');
+  if(SEL.t==='gel'){ const G_=gelL(true); h+=head('Gelände')+`<div class="row">${fld(`Oberkante (${UL()}, ab ±0,00)`,'gz',toU(num(o.z)))}</div><div class="row"><label class="chk"><input type="checkbox" data-k="gpf" ${o.pf!==false?'checked':''}> gepflastert</label></div>`+(o.pf!==false?`<div class="sec">Aufbau von oben nach unten (cm)</div>`+G_.map(([k,n,t])=>`<div class="lay1"><input data-k="gl_${k}" value="${fmtN(t)}"><span>${n}</span></div>`).join('')+`<div class="sec">Am Gebäude</div><div class="row"><label class="chk"><input type="checkbox" data-k="gks" ${o.ks!==false?'checked':''}> Kiesstreifen mit Randstein</label></div>${o.ks!==false?`<div class="lay1"><input data-k="gksb" value="${fmtN(o.ksb??40)}"><span>Breite</span></div><div class="lay1"><input data-k="gkst" value="${fmtN(o.kst??30)}"><span>Tiefe</span></div>`:''}`+`<p class="hint">Übliche Werte: Pflaster 8 cm, Bettung 3–5 cm. Der gesamte Aufbau richtet sich nach Boden und Belastung: etwa 30 cm für Wege, 40 cm für Pkw, bei sehr frostempfindlichem Boden 50 cm.</p>`:'');
     TAIL=o.pf!==false?`<div class="info">Aufbau gesamt <b>${fmtN(r2(G_.reduce((a,x)=>a+x[2],0)))} cm</b> · UK ${fmH(num(o.z)-G_.reduce((a,x)=>a+x[2],0))}</div>`:''; }
   if(SEL.t==='slab'){
     const xs=o.pts.map(p=>p.x), ys=o.pts.map(p=>p.y);
@@ -3164,7 +3549,7 @@ function renderProps(){
     if(o.type==='ef') h+=`<div class="row">${fld(`Breite (${UL()})`,'efw',toU(Math.max(...xs)-Math.min(...xs)))}${fld(`Länge (${UL()})`,'efl',toU(Math.max(...ys)-Math.min(...ys)))}</div>`;
     h+=`<div class="row"><label class="fld">Material<select data-k="mat">${opts(o.type==='dm'?[['dh','Dämmung hart (XPS)'],['dw','Dämmung weich']]:[['sb','Stahlbeton'],['be','Beton']],o.mat)}</select></label></div>`;
     if(o.type==='dm') h+=`<p class="hint">Fundamente werden automatisch ausgespart: Die Dämmung läuft vor das Fundament.</p>`;
-    if(o.type==='bp') h+=`<div class="sec">Unter der Platte</div><div class="row">${fld('Dämmung (cm)','dU',fmtN(o.dU||0))}${fld('Sauberkeitsschicht (cm)','sk',fmtN(o.sk||0))}</div><p class="hint">Liegt nur zwischen den Fundamenten. Eigener Umriss: Werkzeug „Platte“ → „Dämmung unter Bodenplatte“.</p>`;
+    if(o.type==='bp') h+=`<div class="sec">Unter der Platte</div><div class="row">${fld('Dämmung (cm)','dU',fmtN(o.dU||0))}${fld('Sauberkeitsschicht (cm)','sk',fmtN(o.sk||0))}${fld('Kiesschicht (cm)','ks',fmtN(o.ks||0))}</div><div class="row"><label class="chk"><input type="checkbox" data-k="abd" ${o.abd!==false?'checked':''}> Abdichtung auf der Bodenplatte</label></div><p class="hint">Liegt nur zwischen den Fundamenten. Eigener Umriss: Werkzeug „Platte“ → „Dämmung unter Bodenplatte“.</p>`;
     h+=`<div class="row"><label class="chk"><input type="checkbox" data-k="nolab" ${o.nolab?'checked':''}> Beschriftung im Grundriss ausblenden</label></div>`;
     h+=`<p class="hint">Ecken ziehen ändert die Form. Kleiner Punkt in der Kantenmitte ziehen = neue Ecke. Alt/⌥ + Klick auf eine Ecke löscht sie.</p>`;
   }
@@ -3175,23 +3560,23 @@ function renderProps(){
       ((o.form==='sattel'||o.form==='walm')?`<label class="fld">First<select data-k="dir">${opts([['x','waagerecht'],['y','senkrecht']],o.dir)}</select></label>`:'')+
       (o.form==='pult'?`<label class="fld">Gefälle nach<select data-k="pd">${opts([['s','unten'],['n','oben'],['w','links'],['e','rechts']],o.pd)}</select></label>`:'')+`</div>`;
     if(o.form==='flach'){ const q=flachBeams(o), wo=o.fk==='ho'; h+=`<div class="row"><label class="fld">Tragwerk<select data-k="fk">${opts([['ho','Holzbalkenlage'],['sb','Stahlbetondecke']],o.fk||'sb')}</select></label>${fld(`UK Tragwerk (${UL()})`,'zT',toU(o.zT))}</div>`+
-        (wo?`<div class="sec">Balkenlage</div><div class="row">${fld('b (cm)','fbb',fmtN(q.b))}${fld('h (cm)','fbh',fmtN(q.h))}${fld('Achsabstand (cm)','fba',fmtN(q.a))}</div><div class="row"><label class="fld">Balken laufen<select data-k="fdir">${opts([['auto','über die kurze Seite'],['x','waagerecht (im Plan)'],['y','senkrecht (im Plan)']],o.fdir||'auto')}</select></label></div><div class="info">${q.ps.length} Balken ${fmtN(q.b)}/${fmtN(q.h)} cm · Länge ${deNum((q.dir==='x'?c.X1-c.X0:c.Y1-c.Y0)/100)} m</div>`:`<div class="row">${fld('Deckendicke (cm)','fD',fmtN(o.fD==null?25:o.fD))}</div>`)+
+        (wo?`<div class="sec">Balkenlage</div><div class="row">${fld('b (cm)','fbb',fmtN(q.b))}${fld('h (cm)','fbh',fmtN(q.h))}${fld('Achsabstand (cm)','fba',fmtN(q.a))}</div><div class="row"><label class="fld">Balken laufen<select data-k="fdir">${opts([['auto','über die kurze Seite'],['x','waagerecht (im Plan)'],['y','senkrecht (im Plan)']],o.fdir||'auto')}</select></label></div><div class="info">${q.ps.length} Balken ${fmtN(q.b)}/${fmtN(q.h)} cm · Länge ${deNum((q.dir==='x'?c.X1-c.X0:c.Y1-c.Y0)/100)} m</div>`:`<div class="row">${fld('Deckendicke (cm)','fD',fmtN(o.fD==null?25:o.fD))}</div>`)+`<div class="sec">Attika</div><div class="row"><label class="chk"><input type="checkbox" data-k="atOn" ${attOn(o)?'checked':''}> Attika (statt Dachüberstand)</label></div>${attOn(o)?`<div class="row sub">${fld('Höhe über Rohdecke (cm)','atH',fmtN(num(o.att.h)||30))}</div>`:''}`+
         `<div class="sec">Dachaufbau</div><div class="row">${fld('Dämmung (cm, 0 = ohne)','fdm',fmtN(o.fdm==null?0:o.fdm))}${fld('Gefälle (%)','gef',fmtN(o.gef??0))}<label class="fld">fällt nach<select data-k="pd">${opts([['s','unten'],['n','oben'],['w','links'],['e','rechts']],o.pd)}</select></label></div>`+
         (wo?[['fin','Lattung und Gipskarton innen'],['tb','Randbohle'],['kv','Randbohle mit Kunststoff verkleidet'],['us','Untersicht im Überstand']].map(([k,t])=>`<div class="row"><label class="chk"><input type="checkbox" data-k="${k}" ${o[k]!==false?'checked':''}> ${t}</label></div>`).join(''):''); }
     else { const cc=o.calc||'f', dis=k=>cc===k?'disabled title="wird aus den beiden anderen berechnet" style="background:#eef1ee;color:#557664"':'';
       h+=`<div class="sec">Höhen und Neigung – zwei eingeben, eine wird berechnet</div><div class="row">${fld(`Traufhöhe (${UL()})`,'zT',toU(o.zT),dis('z'))}${fld(`Firsthöhe (${UL()})`,'first',toU(r2(c.first)),dis('f'))}${fld('Neigung (°)','a',fmtN(rD(num(o.a))),dis('a'))}</div>
         <div class="row"><label class="fld">Berechnet wird<select data-k="calc">${opts([['f','Firsthöhe'],['a','Neigung'],['z','Traufhöhe']],cc)}</select></label></div><p class="hint">Traufhöhe an der Außenkante der Wand, Firsthöhe am First – beide an der Unterkante der Sparren.</p>`; }
-    h+=`<div class="row">${fld(`Breite ohne Überstand (${UL()})`,'rL',toU(r2(o.x1-o.x0)))}${fld(`Tiefe ohne Überstand (${UL()})`,'rB',toU(r2(o.y1-o.y0)))}</div><div class="sec">Dachüberstand (${UL()})</div><div class="row">${fld(o.form==='pult'?'unten':o.form==='sattel'?'Traufe':'ringsum','u',toU(o.u))}${o.form==='pult'?fld('oben','uH',toU(o.uH),`placeholder="${toU(o.u)}"`):''}${o.form==='pult'||o.form==='sattel'?fld(o.form==='pult'?'seitlich':'Giebel','uG',toU(o.uG),`placeholder="${toU(o.u)}"`):''}</div><p class="hint">Im Grundriss: Ecken und Seiten an den Punkten ziehen${o.form==='pult'?', am Pfeil die Fallrichtung drehen':''}.</p>`;
+    h+=`<div class="row">${fld(`Breite ohne Überstand (${UL()})`,'rL',toU(r2(o.x1-o.x0)))}${fld(`Tiefe ohne Überstand (${UL()})`,'rB',toU(r2(o.y1-o.y0)))}</div>${attOn(o)?'':`<div class="sec">Dachüberstand (${UL()})</div><div class="row">${fld(o.form==='pult'?'unten':o.form==='sattel'?'Traufe':'ringsum','u',toU(o.u))}${o.form==='pult'?fld('oben','uH',toU(o.uH),`placeholder="${toU(o.u)}"`):''}${o.form==='pult'||o.form==='sattel'?fld(o.form==='pult'?'seitlich':'Giebel','uG',toU(o.uG),`placeholder="${toU(o.u)}"`):''}</div>`}<p class="hint">Im Grundriss: Ecken und Seiten an den Punkten ziehen${o.form==='pult'?', am Pfeil die Fallrichtung drehen':''}.</p>`;
     if(o.form!=='flach'){
       h+=`<div class="sec">Sparren</div><div class="row">${fld(`Abstand (${UL()})`,'sa',toU(o.sa))}${fld('b (cm)','sb',fmtN(o.sb))}${fld('h (cm)','sh',fmtN(o.sh))}</div>`;
       h+=`<div class="sec">Dachdeckung</div><div class="row"><label class="fld">Dachziegel<select data-k="ziegel">${opts(Object.entries(ZIEGEL).map(([k,v])=>[k,v[0]]),o.ziegel)}</select></label>${fld('Stück je m²','stm2',fmtN(o.stm2))}</div><p class="hint">Stück je m² ist ein Richtwert – bitte nach Herstellerangabe anpassen.</p>`;
     }
     h+=`<div class="sec">Berechnet</div><div class="info">`+
-      (o.form!=='flach'?`Firsthöhe <b>${fmH(c.first)}</b> (OK Eindeckung ≈ ${fmH(c.first+(num(o.sh)+num(roofAB(o).kl)+7)/Math.cos(Math.atan(c.t)))})<br>Sparrenlänge ≈ <b>${deNum(c.sl/100)} m</b> (mit Überstand)<br>Sparren: <b>${c.nS} Stück</b><br>`:'')+
+      (o.form!=='flach'?`Firsthöhe <b>${fmH(c.first)}</b> (OK Eindeckung ≈ ${fmH(c.first+(num(o.sh)+num(roofAB(o).kl)+num(roofAB(o).ud)+7)/Math.cos(Math.atan(c.t)))})<br>Sparrenlänge ≈ <b>${deNum(c.sl/100)} m</b> (mit Überstand)<br>Sparren: <b>${c.nS} Stück</b><br>`:'')+
       `Dachfläche ≈ <b>${deNum(c.area/10000)} m²</b>`+(o.form!=='flach'?`<br>Dachziegel ≈ <b>${c.ziegel} Stück</b>`:'')+`</div>`;
     if(o.form!=='flach'){ const ab=roofAB(o);
-      h+=`<div class="sec">Dachaufbau (außen → innen)</div><div class="info" style="background:#f4f6f4">Dachdeckung · Lattung 4 cm · Konterlattung · Sparren · Dämmung · Dampfbremse · Lattung · Gipskarton</div>
-        <div class="row">${fld('Konterlattung (cm, 0 = ohne)','abkl',fmtN(ab.kl))}</div>
+      h+=`<div class="sec">Dachaufbau (außen → innen)</div><div class="info" style="background:#f4f6f4">Dachdeckung · Lattung 4 cm · Konterlattung · Unterdeckbahn · Unterdeckung · Sparren · Dämmung · Dampfbremse · Lattung · Gipskarton</div>
+        <div class="row">${fld('Konterlattung (cm, 0 = ohne)','abkl',fmtN(ab.kl))}</div><div class="row">${fld('Unterdeckung (cm, 0 = ohne)','abud',fmtN(ab.ud))}<label class="fld">als<select data-k="abudm">${opts([['hf','Holzfaserdämmplatte'],['up','Unterdeckplatte']],ab.udm)}</select></label></div>
         <div class="row"><label class="chk"><input type="checkbox" data-k="abzd" ${ab.zd?'checked':''}> Zwischensparrendämmung (${fmtN(o.sh)} cm)</label></div>
         <div class="row"><label class="chk"><input type="checkbox" data-k="abdb" ${ab.db?'checked':''}> Dampfbremse (Folie, abgeklebt)</label></div>
         <div class="row">${fld('Innenlattung (cm, 0 = ohne)','abil',fmtN(ab.il))}${fld('Gipskarton (cm, 0 = ohne)','abgk',fmtN(ab.gk))}</div>`;
@@ -3212,6 +3597,8 @@ function renderProps(){
         ${o.tbo!==false?`<div class="row">${fld('Traufbohle Dicke (cm)','tbD',fmtN(num(o.tbD)||4))}${fld('Traufbohle Breite (cm)','tbB',fmtN(num(o.tbB)||16))}</div>`:''}
         ${o.us!==false?`<div class="row"><label class="fld">Untersicht ${o.form==='pult'?'unten':'Überstand'}<select data-k="usw">${opts([['0','folgt der Dachneigung'],['1','waagerecht']],o.usw?'1':'0')}</select></label>${o.form==='pult'?`<label class="fld">Untersicht oben<select data-k="uswH">${opts([['0','folgt der Dachneigung'],['1','waagerecht']],usHi(o)?'1':'0')}</select></label>`:''}</div>`:''}
         <p class="hint">Dachfenster schneiden Deckung, Lattung, Dämmung und Innenausbau automatisch aus.</p>`; }
+    if(holzDach(o)) h+=`<div class="sec">Auflager auf Mauerwerk</div><div class="row"><label class="fld">Ringbalken<select data-k="rb">${opts([['um','ringsum'],['auf','nur wo Holz aufliegt'],['aus','keiner']],rbMode(o))}</select></label></div><p class="hint">Wird selbst angelegt, wo Holz auf Mauerwerk liegt. Unter einzelnen Pfetten- und Balkenenden sitzt ein Betonpolster. Höhe und Ausführung: Ringbalken im Schnitt oder Grundriss anklicken.</p>`;
+    if(o.form!=='flach') h+=`<div class="row"><button class="pill" data-p="roofStd">Standardausführung übernehmen</button></div>`;
     h+=`<div class="row"><button class="pill" data-p="roofFit">An Wände anpassen</button><button class="pill" data-p="roofWalls">Wände darunter bis ans Dach ziehen</button></div>`;
   }
   if(SEL.t==='stair'){ const g=stairGeo(o,F()), turn=o.type!=='gerade'&&o.type!=='gerade_p';
@@ -3287,7 +3674,7 @@ function renderProps(){
   if(TAB==='draw'&&KEYS[SEL.t]){ if((S.lbOff||{})[SEL.t+':'+o.id]||(S.lbOff||{})['fund:'+o.id]||(S.lbOff||{})['bp:'+o.id]||(SEL.t==='room'&&o.lx!=null)) h+=`<button class="pill" data-p="lbReset" style="width:100%;margin-top:10px">Beschriftung an Ausgangslage</button>`; }
   if(TAB==='draw'&&KEYS[SEL.t]&&SEL.t!=='op') h+=floorMoveUI();
   h+=TAIL; if(SEL.t!=='gel') h+=`<button class="pill" data-p="hide" style="width:100%;margin-top:12px">Ausblenden</button><button class="del" data-p="del">Löschen (Entf)</button>`;
-  P_.innerHTML=h; P_.querySelectorAll('details[data-fold]').forEach(d=>d.ontoggle=()=>{ SET.foldLay=d.open; saveSet(); });
+  P_.innerHTML=h; P_.querySelectorAll('details[data-fold]').forEach(d=>d.ontoggle=()=>{ SET[d.dataset.fold==='ans'?'foldAns':'foldLay']=d.open; saveSet(); });
   P_.querySelectorAll('[data-crn]').forEach(b=>b.onclick=()=>{ pushUndo(); setCorner(o,+b.dataset.crn[0],b.dataset.crn[1]==='1'); commit(); }); enhanceCombos(P_); floorMoveBind(P_);
   P_.querySelectorAll('[data-k]').forEach(el=>el.onchange=()=>propChange(el.dataset.k,el.type==='checkbox'?el.checked:el.value));
   P_.querySelectorAll('[data-lk]').forEach(el=>el.onchange=()=>{pushUndo();const l=o.layers[+el.dataset.l], k=el.dataset.lk;
@@ -3321,8 +3708,11 @@ function propChange(k,v){
     else o[k]=v;
     commit(); return; }
   if(SEL.t==='roof'&&k.startsWith('ext_')){ const [,p_,kd]=k.split('_'), t=String(v).trim().replace('−','-'); o.ext=o.ext||{}; o.ext[p_]=o.ext[p_]||{}; if(t===''||isNaN(parseFloat(t.replace(',','.')))) delete o.ext[p_][kd]; else o.ext[p_][kd]=num(t); commit(); return; }
+  if(SEL.t==='wall'&&k.startsWith('an_')){ const kk=k.slice(3); o.an={...(o.an||{})}; if(kk==='hs'||kk==='tief'){ const c=num(v); if(c>=0) o.an[kk]=c; } else o.an[kk]=v; commit(); return; }
   if(SEL.t==='ring'){ if(k==='rh'){ const c=fromU(v); if(c>0) o.h=c; } else if(k==='rz'){ if(String(v).trim()==='') o.z=''; else { const c=fromH(v); if(!isNaN(c)) o.z=c; } } else if(k==='rm') o.m=v; else o[k]=v; commit(); return; }
-  if(SEL.t==='gel'){ if(k==='gz'){ const c=fromH(v); if(!isNaN(c)) o.z=c; } else if(k==='gpf') o.pf=v; else if(k.startsWith('gl_')){ const c=num(v); if(c>=0) o[k.slice(3)]=c; } commit(); buildRibbon(); return; }
+  if(SEL.t==='gel'){ if(k==='gz'){ const c=fromH(v); if(!isNaN(c)) o.z=c; } else if(k==='gpf') o.pf=v; else if(k==='gks') o.ks=v; else if(k==='gksb'||k==='gkst'){ const c=num(v); if(c>0) o[k.slice(1)]=c; } else if(k.startsWith('gl_')){ const c=num(v); if(c>=0) o[k.slice(3)]=c; } commit(); buildRibbon(); return; }
+  if(SEL.t==='roof'&&k==='atOn'){ o.att={h:30,...(o.att||{}),on:v}; commit(); return; }
+  if(SEL.t==='roof'&&k==='atH'){ const c=num(v); if(c>0) o.att={...(o.att||{on:true}),h:c}; commit(); return; }
   if(SEL.t==='roof'&&k==='form'&&v==='flach'){ if(!o.fk){ o.fk='ho'; o.fdm=16; o.fD=18; } if(o.gef==null) o.gef=2; }
   if(SEL.t==='roof'&&k==='usw'){ if(o.uswH==null) o.uswH=!!o.usw; o.usw=v==='1'; commit(); return; }
   if(SEL.t==='roof'&&k==='uswH'){ o.uswH=v==='1'; commit(); return; }
@@ -3330,7 +3720,7 @@ function propChange(k,v){
   if(SEL.t==='roof'&&['fD','fdm','fbb','fbh','fba'].includes(k)){ const c=num(v); if(c>=0) o[k]=c; commit(); return; }
   if(SEL.t==='roof'&&(k==='tbD'||k==='tbB')){ const c=num(v); if(c>0) o[k]=c; commit(); return; }
   if(SEL.t==='roof'&&k==='calc'){ o.first=r2(roofCalc(o).first); o.calc=v; commit(); return; }
-  if(SEL.t==='roof'&&k.startsWith('ab')){ o.ab=roofAB(o); const kk=k.slice(2); if(kk==='zd'||kk==='db') o.ab[kk]=v; else { const c=num(v); if(c>=0) o.ab[kk]=c; } commit(); return; }
+  if(SEL.t==='roof'&&k.startsWith('ab')){ o.ab=roofAB(o); const kk=k.slice(2); if(kk==='zd'||kk==='db'||kk==='udm') o.ab[kk]=v; else { const c=num(v); if(c>=0) o.ab[kk]=c; } commit(); return; }
   if(SEL.t==='roof'&&/^rw[wh]\d+$/.test(k)){ const i=+k.slice(3), c=num(v); if(c>0) o.rw[i][k[2]==='w'?'w':'h']=c; commit(); return; }
   if(SEL.t==='roof'&&/^(pf|kb|fpf)_/.test(k)){ const [g,kk]=k.split('_'); o[g]=o[g]||{}; if(kk==='on'){ o[g].on=v; if(g==='pf'&&v&&o.pf.a==null){ const sd=roofSides(o).find(q=>q.kind==='t'), m=sd?wallUnder(o,sd).mid:0; if(m) o.pf.a=r2(m); } if(g==='kb'&&v&&(o.kb.z===''||o.kb.z==null)){ const c=roofCalc(o); o.kb.z=Math.round(c.zT+(c.first-c.zT)*0.62); } }
     else if(kk==='z'){ const c=fromH(v); if(!isNaN(c)) o[g].z=c; } else { const c=num(v); if(c>0) o[g][kk]=c; } commit(); return; }
@@ -3365,6 +3755,8 @@ function propAct(a){
   if(a==='del'){deleteSel();return}
   if(a==='hide'){hideSel();return}
   if(a==='secShow'){ S.secId=o.id; switchTab('section'); return }
+  if(a==='anAll'){ pushUndo(); let n=0; for(const w of F().walls) if(wallRoles(w)){ w.an=o.an?{...o.an}:undefined; n++; } commit(); toast(`Für ${n} Außenwände übernommen`); return }
+  if(a==='fundU'){ fundUnder(); return }
   if(a==='ringEd'){ const r=ringOf(F(),o); if(r){ SEL={t:'ring',id:r.id}; renderSel(); renderProps(); hiViewIf(); } return }
   if(a==='ringAll'){ ringAll(o); return }
   pushUndo();
@@ -3377,6 +3769,7 @@ function propAct(a){
   if(a&&a.startsWith('rwdel')){ o.rw.splice(+a.slice(5),1); commit(); return; }
   if(a==='rwAdd'){ UNDO.pop(); DR={rwFor:o.id}; toast('Stelle auf dem Dach anklicken'); return; }
   if(a==='roofWalls'){ let n=0; const c=roofCalc(o); S.floors.forEach(f=>f.walls.forEach(w=>{ if(w.kind==='fund') return; const m={x:(w.x1+w.x2)/2,y:(w.y1+w.y2)/2}; if(m.x>=c.X0&&m.x<=c.X1&&m.y>=c.Y0&&m.y<=c.Y1&&f.elev+num(f.height)>=num(o.zT)-1&&f.elev<c.first){ w.toRoof=true; n++; } })); toast(n+' Wände reichen jetzt bis unters Dach'); }
+  if(a==='roofStd'){ stdRoof(o); toast('Standardausführung mit Ringbalken übernommen'); }
   if(a==='roofFit'){ const b=wallsBox(); if(b){ Object.assign(o,b); if(o.form) roofNorm(o); } else toast('Keine Wände gefunden'); }
   if(a==='flip'){ o.layers.reverse(); o.align=o.align==='innen'?'aussen':o.align==='aussen'?'innen':'mitte'; }
   if(a==='nocolor') o.color=null;
@@ -3533,7 +3926,7 @@ function stairSolids(st,f,fi,out){
    ========================================================= */
 let PT='hand', ADR=null, ASEL=null;
 const PTN={hand:'Verschieben',text:'Text',lead:'Hinweis',dim:'Maß',layers:'Schichten'};
-const MATX={pe:'Perimeterdämmung (XPS)',rd:'Randdämmstreifen',ab:'Abdichtung',fo:'Folie',ho:'Holz',ze:'Estrich',fl:'Belag',me:'Metall',zi:'Dachziegel',gl:'Glas'};
+const MATX={hf:'Holzfaserdämmplatte',pe:'Perimeterdämmung (XPS)',rd:'Randdämmstreifen',ab:'Abdichtung',fo:'Folie',ho:'Holz',ze:'Estrich',fl:'Belag',me:'Metall',zi:'Dachziegel',gl:'Glas'};
 const matName=m=>(MAT[m]&&MAT[m].n)||MATX[m]||FBMAT[m]||m;
 function projCtx(){ if(TAB==='view') return 'view:'+(S.viewDir||'s'); if(TAB==='section') return 'sec:'+S.secId; if(TAB==='detail'){ const d=curDet(); return d?'det:'+d.id:null; } return null; }
 function annoSVG(ctx,opt={}){ if(!ctx) return ''; const s=SS; let h='';
@@ -3571,10 +3964,10 @@ function layerLines(ref){ if(!ref) return null; const f=S.floors[ref.fi]; if(!f)
   if(ref.t==='ring'){ const r=(f.rings||[]).find(x=>x.id===ref.id); return r?[ringName(r)]:null; }
   if(ref.t==='gel') return gelL().map(([k,n,t])=>`${fmtN(t)} cm ${n}`);
   if(ref.t==='room'){ const r=f.rooms.find(x=>x.id===ref.id); if(!r||!r.fb) return null; return r.fb.L.map(l=>`${fmtN(l.t)} cm ${l.n||matName(l.m)}`); }
-  if(ref.t==='slab'){ const sl=(f.slabs||[]).find(x=>x.id===ref.id); if(!sl) return null; const L=[`${fmtN(sl.d)} cm ${SLABT[sl.type]} (${matName(sl.mat)})`]; if(num(sl.dU)>0) L.push(`${fmtN(sl.dU)} cm Dämmung (XPS)`); if(num(sl.sk)>0) L.push(`${fmtN(sl.sk)} cm Sauberkeitsschicht`); return L; }
+  if(ref.t==='slab'){ const sl=(f.slabs||[]).find(x=>x.id===ref.id); if(!sl) return null; const L=[`${fmtN(sl.d)} cm ${SLABT[sl.type]} (${matName(sl.mat)})`]; if(num(sl.dU)>0) L.push(`${fmtN(sl.dU)} cm Dämmung (XPS)`); if(num(sl.sk)>0) L.push(`${fmtN(sl.sk)} cm Sauberkeitsschicht`); if(num(sl.ks)>0) L.push(`${fmtN(sl.ks)} cm Kiesschicht`); return L; }
   if(ref.t==='roof'){ const r=(f.roofs||[]).find(x=>x.id===ref.id); if(!r) return null; const ab=roofAB(r);
     const L=[ZIEGEL[r.ziegel]?ZIEGEL[r.ziegel][0]:'Dachdeckung','Lattung 4/6'];
-    if(num(ab.kl)>0) L.push(`Konterlattung ${fmtN(ab.kl)} cm`); L.push('Unterdeckbahn'); L.push(`Sparren ${fmtN(r.sb)}/${fmtN(r.sh)}`+(ab.zd?` + ${fmtN(r.sh)} cm Zwischensparrendämmung`:''));
+    if(num(ab.kl)>0) L.push(`Konterlattung ${fmtN(ab.kl)} cm`); L.push('Unterdeckbahn'); if(num(ab.ud)>0) L.push(`${fmtN(ab.ud)} cm ${ab.udm==='up'?'Unterdeckplatte':'Holzfaserdämmplatte'}`); L.push(`Sparren ${fmtN(r.sb)}/${fmtN(r.sh)}`+(ab.zd?` + ${fmtN(r.sh)} cm Zwischensparrendämmung`:''));
     if(ab.db) L.push('Dampfbremse, abgeklebt'); if(num(ab.il)>0) L.push(`Lattung ${fmtN(ab.il)} cm`); if(num(ab.gk)>0) L.push(`${fmtN(ab.gk)} cm Gipskarton`); return L; }
   if(ref.t==='stair'){ const st=(f.stairs||[]).find(x=>x.id===ref.id); if(!st) return null; const g=stairGeo(st,f); return [`Treppe ${STAIRT[st.type]}`,`${g.n} Stg ${nf2(g.s)}/${nf2(g.a)}`]; }
   return null; }
@@ -3743,15 +4136,16 @@ function addPad(c){ pushUndo(); const fd=D.fund, w=num(fd.eb)/2, l=num(fd.el)/2;
   F().slabs.push({id:uid(),type:'ef',pts:rectPts({x:r2(c.x-w),y:r2(c.y-l)},{x:r2(c.x+w),y:r2(c.y+l)}),d:num(fd.h),ok:num(fd.ok),mat:fd.mat}); commit(); }
 function addSlab(pts){ const sl=D.slab; pts=pts.map(p=>({x:r2(p.x),y:r2(p.y)}));
   if(pts.length<3||Math.abs(polyArea(pts))<100){toast('Platte zu klein');return}
-  pushUndo(); F().slabs.push({id:uid(),type:sl.type,pts,d:num(sl.d),ok:sl.ok===''?slabAutoOk(sl.type):num(sl.ok),mat:sl.mat}); DR=null; commit(); }
+  pushUndo(); F().slabs.push({id:uid(),type:sl.type,pts,d:num(sl.d),ok:sl.ok===''?slabAutoOk(sl.type):num(sl.ok),mat:sl.mat,...(sl.type==='bp'?{ks:15}:{})}); DR=null; commit(); }
 function placeStair(p){ if(!p) return; pushUndo(); const f=F(); f.stairs=f.stairs||[]; const st={id:uid(),...JSON.parse(JSON.stringify(D.stair)),x:r2(p.x),y:r2(p.y),n1:'',a:'',n:num(D.stair.n)>0?num(D.stair.n):'',vz1:num(D.stair.vz1)||'',vz2:num(D.stair.vz2)||'',h:''}; f.stairs.push(st);
   D.tool='select'; cv.classList.add('sel'); buildRibbon(); hint(); SEL={t:'stair',id:st.id}; MSEL=[]; commit(); }
 function addRoof(b){ const r=D.roof; if(b.x1-b.x0<50||b.y1-b.y0<50){toast('Dach zu klein');return}
-  const nr=roofNorm({id:uid(),x0:b.x0,y0:b.y0,x1:b.x1,y1:b.y1,form:r.form,dir:r.dir,pd:r.pd,a:num(r.a),gef:num(r.gef),u:num(r.u),calc:r.calc||'f',first:(r.calc==='a'||r.calc==='z')&&r.first!==''?num(r.first):'',zT:r.zT===''?roofAutoZ():num(r.zT),sa:num(r.sa),sb:num(r.sb),sh:num(r.sh),ziegel:r.ziegel,stm2:ZIEGEL[r.ziegel][1],tb:true,ri:true,uH:r.uH===''||r.uH==null?'':num(r.uH),uG:r.uG===''||r.uG==null?'':num(r.uG),...(r.form==='flach'?{fk:r.fk||'ho',fD:18,fdm:16,fdir:'auto',ri:false}:{})});
+  const nr=roofNorm({id:uid(),x0:b.x0,y0:b.y0,x1:b.x1,y1:b.y1,form:r.form,dir:r.dir,pd:r.pd,a:num(r.a),gef:num(r.gef),u:num(r.u),calc:r.calc||'f',first:(r.calc==='a'||r.calc==='z')&&r.first!==''?num(r.first):'',zT:r.zT===''?roofAutoZ():num(r.zT),sa:num(r.sa),sb:num(r.sb),sh:num(r.sh),ziegel:r.ziegel,stm2:ZIEGEL[r.ziegel][1],tb:true,ri:true,ab:{ud:3.5,udm:'hf'},uH:r.uH===''||r.uH==null?'':num(r.uH),uG:r.uG===''||r.uG==null?'':num(r.uG),...(r.form==='flach'?{fk:r.fk||'ho',fD:18,fdm:16,fdir:'auto',ri:false,...((r.fk||'ho')==='sb'?{att:{on:true,h:30}}:{})}:{})});
   if(nr.form!=='flach'&&nr.calc==='a'&&num(nr.first)<=num(nr.zT)+1) toast('Firsthöhe liegt nicht über der Traufe – Neigung bleibt wie eingestellt');
-  pushUndo(); F().roofs.push(nr); DR=null; D.tool='select'; cv.classList.add('sel'); SEL={t:'roof',id:nr.id}; MSEL=[]; clearTrack(); buildRibbon(); hint(); commit(); }
+  pushUndo(); F().roofs.push(nr); stdRoof(nr); DR=null; D.tool='select'; cv.classList.add('sel'); SEL={t:'roof',id:nr.id}; MSEL=[]; clearTrack(); buildRibbon(); hint(); commit(); }
 /* Dachüberstand je Seite: u = Traufe (unten), uH = oben (Pultdach), uG = Giebel/seitlich; leer = wie Traufe */
-function roofU(r){ const u=num(r.u), v=k=>r[k]==null||r[k]===''?u:num(r[k]), g=r.form==='sattel'||r.form==='pult'?v('uG'):u, h=r.form==='pult'?v('uH'):u;
+const attOn=r=>r.form==='flach'&&!!(r.att&&r.att.on);
+function roofU(r){ if(attOn(r)) return {x0:0,x1:0,y0:0,y1:0,h:0}; const u=num(r.u), v=k=>r[k]==null||r[k]===''?u:num(r[k]), g=r.form==='sattel'||r.form==='pult'?v('uG'):u, h=r.form==='pult'?v('uH'):u;
   if(r.form==='sattel') return r.dir==='x'?{x0:g,x1:g,y0:u,y1:u,h:u}:{x0:u,x1:u,y0:g,y1:g,h:u};
   if(r.form==='pult') return {s:{x0:g,x1:g,y0:h,y1:u,h},n:{x0:g,x1:g,y0:u,y1:h,h},e:{x0:h,x1:u,y0:g,y1:g,h},w:{x0:u,x1:h,y0:g,y1:g,h}}[r.pd||'s'];
   return {x0:u,x1:u,y0:u,y1:u,h:u}; }
@@ -3911,7 +4305,7 @@ $('#fHv').onclick=()=>{SET.hv=!SET.hv;saveSet();renderHV()};
 
 /* Start */
 (function init(){
-  let restored=false; try{const d=JSON.parse(localStorage.getItem('cadlite-grundriss')||'null'); if(d&&d.floors){ S=migrate(d); restored=d.floors.some(f=>f.walls.length||f.texts.length||f.lines.length); }}catch(e){}
+  let restored=false; try{const d=JSON.parse(localStorage.getItem('cadlite-grundriss')||'null'); if(d&&d.floors){ S=migrate(d); syncRings(); restored=d.floors.some(f=>f.walls.length||f.texts.length||f.lines.length); }}catch(e){}
   S.cur=Math.min(S.cur||0,S.floors.length-1);
   $('#fGrid').innerHTML=opts([[0,'aus'],[0.5,'0,5 cm'],[1,'1 cm'],[5,'5 cm'],[12.5,'12,5 cm (am)'],[25,'25 cm']],D.snapGrid);
   $('#fScale').innerHTML=opts([[20,'1:20'],[25,'1:25'],[50,'1:50'],[100,'1:100'],[200,'1:200']],S.scale);
